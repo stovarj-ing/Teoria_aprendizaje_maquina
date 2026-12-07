@@ -156,6 +156,8 @@ Sobre la grilla horaria completa (con `NaN` en los huecos), calculando cada par 
 
 La persistencia de corto plazo es muy alta: la correlación con la hora anterior es $0{,}932$. La estacionalidad diaria también es fuerte ($0{,}581$ a 24 h). Los rezagos semanales tienen muy pocos pares completos ($292$ a 168 h) y no se usan para inferencia; el modelo los usa como feature, no como evidencia descriptiva.
 
+> **Serie corregida (01-12-2026).** Sobre las 814 horas corregidas la ACF cambia: 1 h **0,877**, 2 h 0,722, 3 h 0,583, 24 h **0,268**, 168 h 0,051 (Pearson; Spearman 0,840 / 0,700 / 0,598 / 0,171 / 0,161). La persistencia a 1 h sigue siendo alta, pero la estacionalidad diaria es mucho más débil que en la serie vieja: el nivel del día se mueve y el mismo día anterior ya no lo alcanza. La tabla de arriba corresponde a la serie original sesgada por el PF. Para el diagnóstico completo de la serie corregida, ver [`EXOGENAS_Y_BENCHMARK.md`](EXOGENAS_Y_BENCHMARK.md).
+
 **Consecuencia.** Un baseline de persistencia ($P_t$) es razonable a 1 h pero malo a 24 h. Un baseline seasonal naive ($P_{t-24}$) es mucho mejor a 24 h. El modelo tiene que superar a este último, no al primero.
 
 ---
