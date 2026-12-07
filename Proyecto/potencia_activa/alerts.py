@@ -31,7 +31,9 @@ from calendar_co import holiday_name, is_holiday  # noqa: E402
 from forecast import forecast_day, forecast_holiday, summary_forecast  # noqa: E402
 
 TZ = "America/Bogota"
-HOURLY = ROOT / "data" / "processed" / "potencia_horaria_corregida.csv"
+HOURLY_REAL = ROOT / "data" / "processed" / "potencia_horaria_corregida.csv"
+HOURLY_SIM = ROOT / "data" / "processed" / "potencia_horaria_simulada.csv"
+HOURLY = HOURLY_SIM if HOURLY_SIM.exists() else HOURLY_REAL
 BUNDLE = ROOT / "models" / "pronostico_24h_corregido.joblib"
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -42,10 +44,14 @@ TIPO_TXT = {"laboral": "laboral", "sab": "sábado", "dom": "domingo", "feriado":
 # Datos y umbrales
 # --------------------------------------------------------------------------
 
-def load_series() -> pd.Series:
+def load_series():
     h = pd.read_csv(HOURLY, index_col=0)
     h.index = pd.to_datetime(h.index, utc=True).tz_convert(TZ)
-    return h["P"].sort_index()
+    if "sintetico" not in h.columns:
+        h["sintetico"] = 0
+    h["sintetico"] = h["sintetico"].fillna(0).astype(int)
+    h = h.sort_index()
+    return h["P"], h["sintetico"].astype(bool)
 
 
 def daily_table(p: pd.Series) -> pd.DataFrame:
@@ -96,7 +102,7 @@ def thresholds(daily: pd.DataFrame) -> dict:
 # Reporte
 # --------------------------------------------------------------------------
 
-def build_report(target: pd.Timestamp, p: pd.Series, bundle: dict, daily: pd.DataFrame) -> dict:
+def build_report(target: pd.Timestamp, p: pd.Series, sim: pd.Series, bundle: dict, daily: pd.DataFrame) -> dict:
     t = target.normalize()
     hist = p.loc[: t - pd.Timedelta(hours=1)].dropna()
     if len(hist) < 24:
@@ -115,6 +121,7 @@ def build_report(target: pd.Timestamp, p: pd.Series, bundle: dict, daily: pd.Dat
     desvio = (resumen["energia_kwh"] - clim_energia) / clim_energia * 100 if clim_energia else 0.0
 
     actual = p.loc[t: t + pd.Timedelta(hours=23)].dropna()
+    actual = actual[~sim.reindex(actual.index).fillna(False)]
     real = float(actual.sum()) if len(actual) >= 24 else None
     err = (resumen["energia_kwh"] - real) if real is not None else None
     err_pct = (err / real * 100) if (err is not None and real) else None
@@ -146,9 +153,14 @@ def build_report(target: pd.Timestamp, p: pd.Series, bundle: dict, daily: pd.Dat
         sugerencia = "Sin acción."
 
     ultimo = p.dropna().index.max()
-    edad_h = (pd.Timestamp.now(tz=TZ) - ultimo).total_seconds() / 3600
+    ultimo_real = p.loc[~sim].dropna().index.max()
+    sim_h = int(sim.sum())
+    sim_idx = sim[sim].index
+    sim_ini = sim_idx.min() if len(sim_idx) else ultimo
+    edad_h = (pd.Timestamp.now(tz=TZ) - ultimo_real).total_seconds() / 3600
     primera = fc["target"].min()
     desalineado = (not feriado) and (primera.date() != t.date())
+    dia_simulado = bool(sim.reindex([t]).fillna(False).iloc[0])
 
     return {
         "fecha": t, "dia": DIAS[t.dayofweek], "tipo": tipo, "feriado": feriado,
@@ -157,7 +169,8 @@ def build_report(target: pd.Timestamp, p: pd.Series, bundle: dict, daily: pd.Dat
         "hora_pico": pd.Timestamp(resumen["hora_pico"]),
         "clim_energia": clim_energia, "desvio": desvio,
         "th": th, "nivel": nivel, "motivos": motivos, "sugerencia": sugerencia,
-        "ultimo_dato": ultimo, "edad_h": edad_h,
+        "ultimo_dato": ultimo, "ultimo_real": ultimo_real, "edad_h": edad_h,
+        "sim_h": sim_h, "sim_ini": sim_ini, "dia_simulado": dia_simulado,
         "desalineado": desalineado, "primera": primera,
         "real": real, "err": err, "err_pct": err_pct,
     }
@@ -188,6 +201,8 @@ def format_message(r: dict) -> str:
             f"Real del día: {r['real']:.1f} kWh "
             f"({r['err']:+.1f} kWh, {r['err_pct']:+.1f} %)"
         )
+    elif r["dia_simulado"]:
+        lineas.append("Día simulado: no hay medición real.")
     lineas += ["", f"Sugerencia: {r['sugerencia']}"]
     if r["motivos"]:
         lineas.append("Motivos: " + "; ".join(r["motivos"]))
@@ -196,10 +211,15 @@ def format_message(r: dict) -> str:
             f"⚠️ La serie no llega a la medianoche anterior; el pronóstico arranca el "
             f"{r['primera']:%d-%m %H:%M}."
         )
-    if r["edad_h"] > 36 and r["fecha"] > r["ultimo_dato"].normalize():
+    if r["sim_h"] and r["fecha"] >= r["sim_ini"].normalize():
         lineas.append(
-            f"⚠️ Último dato: {r['ultimo_dato']:%d-%m-%Y %H:%M} (hace {r['edad_h'] / 24:.1f} días). "
-            "El pronóstico usa la historia disponible."
+            f"🧪 El pronóstico usa {r['sim_h']} horas simuladas (serie completada hasta "
+            f"{r['ultimo_dato']:%d-%m %H:%M}). Último dato real: {r['ultimo_real']:%d-%m-%Y}."
+        )
+    elif r["edad_h"] > 36:
+        lineas.append(
+            f"⚠️ Último dato real: {r['ultimo_real']:%d-%m-%Y %H:%M} "
+            f"(hace {r['edad_h'] / 24:.1f} días)."
         )
     return "\n".join(lineas)
 
@@ -262,9 +282,9 @@ def main():
             return 2
         return whoami(args.token)
 
-    p = load_series()
+    p, sim = load_series()
     bundle = joblib.load(BUNDLE)
-    daily = daily_table(p)
+    daily = daily_table(p.loc[~sim])
 
     if args.date:
         target = pd.Timestamp(args.date)
@@ -272,7 +292,7 @@ def main():
         target = pd.Timestamp.now(tz=TZ).normalize() + pd.Timedelta(days=1)
     target = target.tz_localize(TZ) if target.tzinfo is None else target.tz_convert(TZ)
 
-    report = build_report(target, p, bundle, daily)
+    report = build_report(target, p, sim, bundle, daily)
     texto = format_message(report)
     print(texto)
 

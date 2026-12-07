@@ -309,6 +309,9 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/tables/01_indice_consumo.csv` | Índice, potencia observada y componentes |
 | `reports/figures/07_indice_consumo.png` | Dispersión índice vs. real y una semana |
 | `alerts.py` | Avisos del día y envío por Telegram |
+| `analysis/simulate_gap.py` | Rellena el hueco con remuestreo de días reales |
+| `data/processed/potencia_horaria_simulada.csv` | Serie real + simulada, con flag `sintetico` |
+| `reports/tables/01_simulacion_dias.csv` | Origen y desfase de cada día simulado |
 | `reports/tables/01_feriado_efecto.csv` | Energía media por tipo de día |
 | `reports/figures/06_interpretabilidad.png` | Importancia por permutación |
 | `dashboard.py` | Dashboard Streamlit: curvas, validación y modelo |
@@ -465,3 +468,27 @@ schtasks /Create /SC DAILY /TN "PotenciaBot" /TR "python C:\ruta\alerts.py" /ST 
 ```
 
 **Seguridad.** El token va en variables de entorno, nunca en el repo. El script no lo imprime.
+
+## 15. Serie completada con datos simulados
+
+El hueco entre el 30-11 y el 9-12 está relleno con **datos simulados por remuestreo**, no con el modelo. `analysis/simulate_gap.py` copia un día real del mismo tipo y le suma un desfase diario muestreado de los errores del backtest.
+
+| | |
+|---|---|
+| Archivo | `data/processed/potencia_horaria_simulada.csv` (real + simulado, columna `sintetico`) |
+| Mapa | `reports/tables/01_simulacion_dias.csv` (qué día real originó cada día) |
+| Horas simuladas | 230 (30-11 10:00 al 9-12 23:00) |
+| Semilla | 42, reproducible |
+
+**Por qué remuestreo y no el modelo.** Generar con `forecast_day` sería circular: la serie se validaría a sí misma. Copiar días reales conserva la forma y la variabilidad medidas; el desfase del backtest conserva el error típico del día.
+
+**Reglas de uso**
+
+- El archivo real `potencia_horaria_corregida.csv` no se toca.
+- El dashboard y el bot leen la serie completada y marcan el tramo simulado: banner, línea punteada y aviso en el mensaje.
+- **No se usa para validar.** `prospective_test.py` y el backtest siguen leyendo la serie real.
+- Si se agregan datos reales, volver a correr el script para regenerar el relleno.
+
+```powershell
+python analysis\simulate_gap.py
+```

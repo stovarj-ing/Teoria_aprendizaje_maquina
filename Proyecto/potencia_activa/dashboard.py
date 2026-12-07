@@ -27,7 +27,9 @@ from calendar_co import day_type, holiday_name, is_holiday  # noqa: E402
 from forecast import forecast_day, forecast_holiday, summary_forecast  # noqa: E402
 
 TZ = "America/Bogota"
-HOURLY = ROOT / "data" / "processed" / "potencia_horaria_corregida.csv"
+HOURLY_REAL = ROOT / "data" / "processed" / "potencia_horaria_corregida.csv"
+HOURLY_SIM = ROOT / "data" / "processed" / "potencia_horaria_simulada.csv"
+HOURLY = HOURLY_SIM if HOURLY_SIM.exists() else HOURLY_REAL
 BUNDLE = ROOT / "models" / "pronostico_24h_corregido.joblib"
 BACKTEST = ROOT / "reports" / "tables" / "01_backtest_diario_24h.csv"
 CLIMA_CORR = ROOT / "reports" / "tables" / "01_clima_correlaciones_horarias.csv"
@@ -85,17 +87,21 @@ TEMPLATE = "plotly_white"
 def load_hourly(path: str = str(HOURLY)) -> pd.DataFrame:
     h = pd.read_csv(path, index_col=0)
     h.index = pd.to_datetime(h.index, utc=True).tz_convert(TZ)
+    if "sintetico" not in h.columns:
+        h["sintetico"] = 0
+    h["sintetico"] = h["sintetico"].fillna(0).astype(int)
     return h.sort_index()
 
 
 @st.cache_data(show_spinner=False)
 def load_daily(path: str = str(HOURLY)) -> pd.DataFrame:
-    """Resumen diario mínimo: energía, horas válidas y si el día está completo."""
+    """Resumen diario mínimo: energía, horas válidas, día completo y si es simulado."""
     h = load_hourly(path)
     g = h["P"]
     daily = pd.DataFrame({
         "energia_kwh": g.resample("1D").sum(min_count=1),
         "horas_validas": g.resample("1D").count(),
+        "simulado": h["sintetico"].resample("1D").max().astype(bool),
     })
     daily["completo"] = daily["horas_validas"] >= 24
     return daily
@@ -114,6 +120,7 @@ def hourly_stats(path: str = str(HOURLY), model_path: str = str(BUNDLE)) -> dict
     el mismo protocolo del backtest rolling. No se reutiliza el día objetivo.
     """
     h = load_hourly(path)
+    h = h[h["sintetico"] == 0]
     bundle = joblib.load(model_path)
     p = h["P"].dropna()
     days = pd.Series(p.index).dt.normalize().drop_duplicates().sort_values()
@@ -176,7 +183,8 @@ def layout(fig: go.Figure, y_title: str, height: int = 420) -> go.Figure:
     return fig
 
 
-def fig_24h(hist: pd.Series, fc: pd.DataFrame, sigma: float) -> go.Figure:
+def fig_24h(hist: pd.Series, fc: pd.DataFrame, sigma: float,
+            sim: pd.Series | None = None) -> go.Figure:
     band = 1.2816 * sigma  # banda del 80 %
     fig = go.Figure()
     fig.add_trace(go.Scatter(
@@ -189,10 +197,19 @@ def fig_24h(hist: pd.Series, fc: pd.DataFrame, sigma: float) -> go.Figure:
         name="Banda 80 %", hoverinfo="skip",
     ))
     if len(hist):
-        fig.add_trace(go.Scatter(
-            x=hist.index, y=hist.values, name="Histórico",
-            line=dict(color=C_REAL, width=2), mode="lines",
-        ))
+        mask = sim.reindex(hist.index).fillna(False).astype(bool) if sim is not None else pd.Series(False, index=hist.index)
+        real = hist[~mask]
+        sint = hist[mask]
+        if len(real):
+            fig.add_trace(go.Scatter(
+                x=real.index, y=real.values, name="Histórico",
+                line=dict(color=C_REAL, width=2), mode="lines",
+            ))
+        if len(sint):
+            fig.add_trace(go.Scatter(
+                x=sint.index, y=sint.values, name="Simulado",
+                line=dict(color=C_HOL, width=2, dash="dot"), mode="lines",
+            ))
     fig.add_trace(go.Scatter(
         x=fc["target"], y=fc["P_hat"], name="Pronóstico",
         line=dict(color=C_FC, width=2.6), mode="lines",
@@ -318,14 +335,14 @@ def tabla_24h(fc: pd.DataFrame) -> pd.DataFrame:
 
 
 def tarjeta_datos(h: pd.DataFrame, daily: pd.DataFrame) -> None:
-    validos = h["P"].dropna()
-    completos = daily[daily["completo"]]
-    ultimo = validos.index.max()
+    reales = h.loc[h["sintetico"] == 0, "P"].dropna()
+    completos = daily[daily["completo"] & ~daily["simulado"]]
+    sim_h = int((h["sintetico"] == 1).sum())
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Inicio de la serie", validos.index.min().strftime("%d-%m-%Y"))
-    c2.metric("Último dato", ultimo.strftime("%d-%m-%Y"))
-    c3.metric("Días completos", f"{len(completos)}")
-    c4.metric("Horas válidas", f"{len(validos):,}".replace(",", "."))
+    c1.metric("Serie desde", reales.index.min().strftime("%d-%m-%Y"))
+    c2.metric("Último real", reales.index.max().strftime("%d-%m-%Y"))
+    c3.metric("Días reales", f"{len(completos)}")
+    c4.metric("Simuladas", f"{sim_h}")
 
 
 # --------------------------------------------------------------------------
@@ -358,6 +375,9 @@ daily = load_daily()
 bundle = load_bundle_24h()
 stats = hourly_stats()
 
+sim_h = int((h["sintetico"] == 1).sum())
+real_h = h.loc[h["sintetico"] == 0, "P"].dropna()
+last_real = real_h.index.max()
 valid_days = daily[daily["completo"]].index
 first_day = valid_days.min().date()
 last_day = valid_days.max().date()
@@ -372,9 +392,19 @@ st.caption(
 
 tarjeta_datos(h, daily)
 st.caption(
-    f"Último registro: {h['P'].dropna().index.max():%d-%m-%Y %H:%M} · "
+    f"Último dato real: {last_real:%d-%m-%Y %H:%M} · "
+    f"serie disponible hasta {last_data:%d-%m-%Y %H:%M} · "
     "zona horaria America/Bogota · energía en kWh, potencia en kW"
 )
+if sim_h:
+    sim_ini = h.loc[h["sintetico"] == 1].index.min()
+    sim_fin = h.loc[h["sintetico"] == 1].index.max()
+    st.warning(
+        f"La serie incluye **{sim_h} horas simuladas** ({sim_ini:%d-%m %H:%M} al "
+        f"{sim_fin:%d-%m %H:%M}). No son mediciones: completan el hueco para que las "
+        "curvas no queden cortadas. No se usan para validar.",
+        icon="🧪",
+    )
 st.divider()
 
 # ---------------------------------------------------------------- Sidebar
@@ -456,8 +486,9 @@ with tab_24:
             icon="ℹ️",
         )
 
-    # Real observado en las mismas horas del pronóstico, no en el día calendario.
-    act = h["P"].reindex(fc["target"]).dropna()
+    # Real observado en las mismas horas del pronóstico, solo si está medido.
+    sub = h.reindex(fc["target"])
+    act = sub.loc[sub["sintetico"] == 0, "P"].dropna()
     tiene_real = len(act) >= 24
     real_energy = float(act.sum()) if tiene_real else None
 
@@ -488,7 +519,8 @@ with tab_24:
             f"No hay datos entre el {last_data:%d-%m-%Y %H:%M} y el inicio del pronóstico. "
             "Se muestra solo la curva proyectada, calculada con la climatología."
         )
-    fig = fig_24h(hist_plot, fc, stats["sigma"])
+    fig = fig_24h(hist_plot, fc, stats["sigma"],
+                  h.loc[hist_plot.index, "sintetico"] if len(hist_plot) else None)
     if tiene_real:
         fig.add_trace(go.Scatter(
             x=act.index, y=act.values, name="Real",
@@ -742,7 +774,7 @@ energía diaria es la suma de las 24 horas y se expresa en kWh.
 
 st.divider()
 st.caption(
-    f"Serie corregida por factor de potencia · {len(h['P'].dropna()):,} horas válidas · "
-    f"último dato {h['P'].dropna().index.max():%d-%m-%Y %H:%M} · "
+    f"Serie corregida por factor de potencia · {len(real_h):,} horas reales · "
+    f"{sim_h} simuladas · último dato real {last_real:%d-%m-%Y %H:%M} · "
     "Modelo de planificación, no de operación crítica."
 )
