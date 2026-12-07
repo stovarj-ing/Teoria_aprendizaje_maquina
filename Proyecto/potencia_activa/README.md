@@ -247,7 +247,7 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 
 | Archivo | Qué es |
 |---|---|
-| `01_forecast_potencia.ipynb` | Notebook ejecutado con todo el pipeline, funcionalidad y generalización |
+| `01_forecast_potencia.ipynb` | Notebook ejecutado: serie corregida, híbrido, regla de feriado y backtest |
 | `FORMULACION_MATEMATICA.md` | Formulación matemática completa, derivaciones y análisis |
 | `DIAGRAMA_MODELO.md` | Diagrama de flujo del híbrido y matemática por bloque |
 | `DIAGRAMA_PROYECTO.md` | Flujo completo del proyecto y ejemplo real |

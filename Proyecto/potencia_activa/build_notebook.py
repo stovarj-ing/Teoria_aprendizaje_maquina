@@ -1,9 +1,16 @@
-"""Genera y ejecuta la libreta de pronóstico de potencia activa a 24 h."""
+"""Genera y ejecuta la libreta del proyecto con la serie corregida.
+
+La libreta usa la serie corregida por el PF, el híbrido climatología + GBM y
+la regla de feriado. Los resultados de selección, backtest y análisis se leen
+de las tablas ya calculadas; la libreta entrena el híbrido en vivo para
+mostrar el pipeline completo.
+"""
 
 from pathlib import Path
+
 import nbformat
-from nbformat.v4 import new_notebook, new_markdown_cell, new_code_cell
 from nbclient import NotebookClient
+from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 
 ROOT = Path(__file__).resolve().parent
 MD = new_markdown_cell
@@ -30,532 +37,357 @@ def build(cells, filename):
 
 
 cells = [
-    MD("""# Pronóstico de potencia activa a 24 horas
+    MD(r"""# Pronóstico de potencia activa a 24 horas
 
-**Objetivo:** predecir la potencia activa del bloque universitario en una ventana grande: las próximas **24 horas**, con resolución **horaria**.
+**Objetivo:** predecir la potencia activa del bloque universitario en las próximas **24 horas**, con resolución horaria.
 
 **Enfoque:** pronóstico multi-paso directo. Para cada hora de origen $t_0$, el modelo predice los 24 valores futuros:
 
 $$
-\\hat Y_{t_0+h}=f_\\theta(x_{t_0},h),\\qquad h=1,\\dots,24.
+\hat Y_{t_0+h}=f_\theta(x_{t_0},h),\qquad h=1,\dots,24.
 $$
 
-**Datos:** serie de 1 min del medidor 200, agregada a 1 h. Se usan solo horas con al menos 30 min de datos. La serie tiene 47 días y 45,3 % de minutos faltantes, así que la cobertura es la limitación principal.
+**Modelo final:** híbrido entre una climatología por hora y tipo de día y un GBM sobre el residuo:
+
+$$
+\hat y(h) = c(h,w) + g(x_h),
+$$
+
+con una regla explícita: si el día es **feriado**, $g=0$ y se usa la celda de fin de semana.
+
+> **Serie corregida.** El `P` original está sesgado por un factor de potencia mal medido. El analizador nuevo mide un PF ≈ 0,99, así que la serie se reconstruye con $P = S \times 0{,}99$. Todos los resultados de esta libreta usan la serie corregida.
 """),
-    CODE("""import numpy as np
+
+    CODE("""import sys
+from pathlib import Path
+
+import joblib
+import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import joblib
-from pathlib import Path
-from IPython.display import display
+from IPython.display import display, Image
 
-from sklearn.linear_model import Ridge
 from sklearn.ensemble import HistGradientBoostingRegressor
-from sklearn.compose import ColumnTransformer
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.metrics import mean_absolute_error, mean_squared_error
-from sklearn.inspection import permutation_importance
 
 pd.set_option("display.width", 180)
-plt.rcParams.update({"figure.figsize": (12, 4.5), "axes.grid": True, "grid.alpha": 0.3})
+plt.rcParams.update({
+    "figure.figsize": (11, 4), "axes.grid": True, "grid.alpha": 0.25,
+    "axes.spines.top": False, "axes.spines.right": False,
+})
 
-HERE = Path.cwd()
-PROJECT = HERE.parent if HERE.name == "potencia_activa" else HERE
-DATA = PROJECT / "data" / "processed" / "medidor200_1min.csv"
-OUT = HERE / "data" / "processed"
-FIG = HERE / "reports" / "figures"
-TAB = HERE / "reports" / "tables"
-MODELS = HERE / "models"
-for p in (OUT, FIG, TAB, MODELS):
-    p.mkdir(parents=True, exist_ok=True)
-assert DATA.exists(), f"No encuentro {DATA}"
-print(DATA)"""),
-    MD("""## 1. Serie horaria
+ROOT = Path.cwd()
+sys.path.insert(0, str(ROOT))
+TZ = "America/Bogota"
+TAB = ROOT / "reports" / "tables"
+print("Directorio:", ROOT)"""),
 
-Se agrega la serie de 1 min a 1 h en hora local. Una hora con menos de 30 min de datos queda como faltante; no se imputa."""),
-    CODE("""d = pd.read_csv(DATA, parse_dates=["ts_utc"], index_col="ts_utc")
-d.index = pd.to_datetime(d.index, utc=True)
-P = d["P"].tz_convert("America/Bogota")
+    MD(r"""## 1. Datos
 
-h = P.resample("1h").agg(P="mean", n="count")
-h.loc[h["n"] < 30, "P"] = np.nan
-print(f"Horas: {len(h)} | válidas: {int(h['P'].notna().sum())} | días: {len(set(h.index.date))}")
-display(h.describe().round(3).T)
+Serie horaria corregida. Una hora con menos de 30 minutos de datos queda como faltante; no se imputa. Un día es **completo** si tiene sus 24 horas."""),
+
+    CODE("""h = pd.read_csv(ROOT / "data" / "processed" / "potencia_horaria_corregida.csv", index_col=0)
+h.index = pd.to_datetime(h.index, utc=True).tz_convert(TZ)
+h = h.sort_index()
+p = h["P"]
+
+valid = p.dropna()
+diario = pd.DataFrame({
+    "energia_kwh": p.resample("1D").sum(min_count=24),
+    "horas": p.resample("1D").count(),
+})
+diario["completo"] = diario["horas"] >= 24
+
+print(f"Horas válidas: {len(valid)} de {len(p)}")
+print(f"Rango: {valid.index.min():%Y-%m-%d %H:%M} a {valid.index.max():%Y-%m-%d %H:%M}")
+print(f"Días completos: {int(diario['completo'].sum())} de {len(diario)}")
 
 fig, ax = plt.subplots()
-h["P"].plot(ax=ax, lw=0.8, color="#2f6db3")
-ax.set_title("Potencia activa horaria — medidor 200")
-ax.set_ylabel("kW"); ax.set_xlabel("")
-fig.savefig(FIG / "01_serie_horaria.png", dpi=150, bbox_inches="tight")
+valid.plot(ax=ax, lw=0.8, color="#1f3a5f")
+ax.set_title("Serie horaria corregida")
+ax.set_ylabel("Potencia activa (kW)")
+ax.set_xlabel("")
+plt.tight_layout()
 plt.show()"""),
-    MD("""## 2. Perfil diario y autocorrelación
 
-El perfil por hora muestra la estacionalidad diaria; la ACF muestra cuánto pesa el día anterior y la semana anterior."""),
-    CODE("""profile = (h.assign(hour=h.index.hour, weekend=h.index.dayofweek >= 5)
-             .groupby(["hour", "weekend"])["P"].median().unstack())
-profile.columns = ["laboral", "fin de semana"]
-fig, ax = plt.subplots()
-profile.plot(ax=ax, marker="o")
-ax.set_title("Perfil horario mediano")
-ax.set_xlabel("hora local"); ax.set_ylabel("kW")
-ax.set_xticks(range(0, 24, 2))
-fig.savefig(FIG / "01_perfil_diario.png", dpi=150, bbox_inches="tight")
+    MD(r"""### Corrección del factor de potencia
+
+El medidor viejo reporta `P = S × 0,51`, casi la mitad de la energía activa real. Con el PF medido por el analizador (≈0,99), la corrección es `P = S × 0,99`. La validación del 21-11 compara esa serie corregida con la energía activa del analizador:"""),
+
+    CODE("""val = pd.read_csv(TAB / "01_correccion_validacion.csv")
+display(val.round(2))
+print(f"Ratio de energía nueva/vieja: {float(val['ratio_kwh'].iloc[0]):.2f}")
+print(f"Diferencia: {float(val['dif_%'].iloc[0]):.2f} %")"""),
+
+    MD(r"""## 2. Análisis exploratorio
+
+El perfil horario separa **laboral** de **fin de semana**. La autocorrelación dice cuánto pesa el pasado reciente y el mismo día anterior."""),
+
+    CODE("""hora = valid.index.hour
+finde = (valid.index.dayofweek >= 5).astype(int)
+perfil = valid.groupby([hora, finde]).mean().unstack()
+perfil.columns = ["laboral", "fin de semana"]
+
+lags = [1, 2, 3, 6, 12, 24, 48, 168]
+acf = [float(valid.corr(valid.shift(l))) for l in lags]
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+perfil.plot(ax=axes[0], marker="o", ms=3)
+axes[0].set_title("Perfil horario por tipo de día")
+axes[0].set_xlabel("Hora")
+axes[0].set_ylabel("kW")
+
+axes[1].bar([str(l) for l in lags], acf, color="#2e8b57")
+axes[1].set_title("Autocorrelación")
+axes[1].set_xlabel("Rezago (h)")
+axes[1].set_ylim(-0.15, 1)
+plt.tight_layout()
 plt.show()
 
-fig, ax = plt.subplots()
-pd.plotting.autocorrelation_plot(h["P"].dropna(), ax=ax)
-ax.set_xlim(0, 72)
-ax.set_title("ACF de la potencia horaria")
-fig.savefig(FIG / "01_acf.png", dpi=150, bbox_inches="tight")
-plt.show()"""),
-    MD("""## 3. Construcción del dataset multi-paso
+display(pd.Series(acf, index=lags, name="r").round(3).to_frame())"""),
 
-Para cada origen $t_0$ y horizonte $h$ se arma una fila con:
+    MD(r"""**Lectura.** La persistencia a 1 h es alta (0,88) y cae rápido: a 24 h queda en 0,27 y a 168 h en 0,05. El nivel del día cambia, así que el mismo día anterior no alcanza. Por eso el modelo usa el perfil horario como esqueleto y el GBM solo corrige el nivel reciente.
 
-- **Features del origen:** $P_{t_0}$, rezagos 1/24/168 h, medias móviles 3/6/24 h y desvío de 24 h.
-- **Features del objetivo:** hora, día de la semana y fin de semana de $t_0+h$.
-- **Estacionalidad conocida:** $P_{t_0+h-24}$ (misma hora del día anterior) y $P_{t_0+h-168}$ (misma hora de la semana anterior).
-- **Horizonte** $h$.
+## 3. Dataset multi-horizonte
 
-La misma hora del día anterior es la base del **seasonal naive**; el modelo debe mejorarla, no repetirla."""),
+Para cada hora de origen $t_0$ se arman 24 filas, una por horizonte. Las features son medibles en $t_0$ (sin fuga) o deterministas (calendario)."""),
+
     CODE("""H = 24
-h["lag1"] = h["P"].shift(1)
-h["lag24"] = h["P"].shift(24)
-h["lag168"] = h["P"].shift(168)
-h["roll3"] = h["P"].rolling(3).mean()
-h["roll6"] = h["P"].rolling(6).mean()
-h["roll24"] = h["P"].rolling(24).mean()
-h["std24"] = h["P"].rolling(24).std()
+d = h[["P"]].copy()
+d["lag1"] = d["P"].shift(1)
+d["lag24"] = d["P"].shift(24)
+d["lag168"] = d["P"].shift(168)
+d["roll3"] = d["P"].rolling(3).mean()
+d["roll6"] = d["P"].rolling(6).mean()
+d["roll24"] = d["P"].rolling(24).mean()
+d["std24"] = d["P"].rolling(24).std()
 
-rows = []
-for t in h.index:
-    if t + pd.Timedelta(hours=H) > h.index.max():
+from calendar_co import is_holiday
+
+filas = []
+for t in d.index:
+    if t + pd.Timedelta(hours=H) > d.index.max():
         break
-    p0 = h.loc[t, "P"]
+    p0 = d.loc[t, "P"]
     if np.isnan(p0):
         continue
-    lag24 = h.loc[t, "lag24"]; lag24 = p0 if np.isnan(lag24) else lag24
-    lag168 = h.loc[t, "lag168"]; lag168 = lag24 if np.isnan(lag168) else lag168
-    roll3 = h.loc[t, "roll3"]; roll3 = p0 if np.isnan(roll3) else roll3
-    roll6 = h.loc[t, "roll6"]; roll6 = p0 if np.isnan(roll6) else roll6
-    roll24 = h.loc[t, "roll24"]; roll24 = p0 if np.isnan(roll24) else roll24
-    std24 = h.loc[t, "std24"]; std24 = 0.0 if np.isnan(std24) else std24
+
+    def g(col, default):
+        v = d.loc[t, col]
+        return default if np.isnan(v) else v
+
+    lag24 = g("lag24", p0)
+    lag168 = g("lag168", lag24)
+    roll3, roll6, roll24 = g("roll3", p0), g("roll6", p0), g("roll24", p0)
+    std24, lag1 = g("std24", 0.0), g("lag1", p0)
+
     for k in range(1, H + 1):
         tt = t + pd.Timedelta(hours=k)
-        y = h.loc[tt, "P"]
+        y = d.loc[tt, "P"]
         if np.isnan(y):
             continue
-        prev_day = h["P"].get(tt - pd.Timedelta(hours=24), np.nan)
+        prev_day = d["P"].get(tt - pd.Timedelta(hours=24), np.nan)
         if np.isnan(prev_day):
             continue
-        prev_week = h["P"].get(tt - pd.Timedelta(hours=168), np.nan)
+        prev_week = d["P"].get(tt - pd.Timedelta(hours=168), np.nan)
         if np.isnan(prev_week):
             prev_week = prev_day
         a1 = 2 * np.pi * tt.hour / 24
-        a2 = 2 * a1
-        a3 = 3 * a1
         ad = 2 * np.pi * tt.dayofweek / 7
-        rows.append({
-            "origin": t, "target": tt, "origin_day": t.date(), "horizon": k,
-            "y": y, "P_origin": p0, "lag1": h.loc[t, "lag1"] if not np.isnan(h.loc[t, "lag1"]) else p0,
-            "lag24": lag24, "lag168": lag168,
-            "roll3": roll3, "roll6": roll6, "roll24": roll24, "std24": std24,
-            "prev_day": prev_day, "prev_week": prev_week,
-            "target_hour": tt.hour, "target_dow": tt.dayofweek,
-            "target_weekend": int(tt.dayofweek >= 5),
-            "origin_hour": t.hour, "origin_dow": t.dayofweek,
-            "hour_sin1": np.sin(a1), "hour_cos1": np.cos(a1),
-            "hour_sin2": np.sin(a2), "hour_cos2": np.cos(a2),
-            "hour_sin3": np.sin(a3), "hour_cos3": np.cos(a3),
-            "dow_sin": np.sin(ad), "dow_cos": np.cos(ad),
-        })
+        filas.append(dict(
+            origin=t, target=tt, origin_day=t.date(), horizon=k, y=y,
+            P_origin=p0, lag1=lag1, lag24=lag24, lag168=lag168,
+            roll3=roll3, roll6=roll6, roll24=roll24, std24=std24,
+            prev_day=prev_day, prev_week=prev_week,
+            target_hour=tt.hour, target_dow=tt.dayofweek,
+            target_weekend=int(tt.dayofweek >= 5),
+            feriado=int(is_holiday(tt.date())),
+            origin_hour=t.hour, origin_dow=t.dayofweek,
+            hour_sin1=np.sin(a1), hour_cos1=np.cos(a1),
+            hour_sin2=np.sin(2 * a1), hour_cos2=np.cos(2 * a1),
+            hour_sin3=np.sin(3 * a1), hour_cos3=np.cos(3 * a1),
+            dow_sin=np.sin(ad), dow_cos=np.cos(ad),
+        ))
 
-df = pd.DataFrame(rows)
-print(f"Filas: {len(df):,} | orígenes: {df.origin.nunique():,} | días: {df.origin_day.nunique()}")
-display(df.head())
-display(df.groupby("horizon")["y"].agg(["count", "mean", "std"]).round(3).T)"""),
-    MD("""## 4. Protocolo experimental
-
-**Ventana de pronóstico:** 24 h hacia adelante, resolución horaria. Para cada origen $t_0$ se predicen $P_{t_0+1},\\dots,P_{t_0+24}$.
-
-**Orígenes:** cada hora válida de la serie. Las ventanas se **solapan**: un mismo target puede aparecer en hasta 24 orígenes distintos. El ejemplo del 17-11 usa el origen a medianoche solo para visualizar; el modelo se entrena y evalúa con todos los orígenes.
-
-**Particiones:** los días de origen se ordenan cronológicamente y se dividen en 6 bloques. En el fold $k$ se entrena con los bloques $1,\\dots,k$ y se evalúa con el bloque $k+1$. No hay shuffle ni filas de test en entrenamiento. El primer bloque es solo entrenamiento; el último es solo test en el loop. La tabla siguiente muestra los porcentajes exactos.
-
-**Baselines:**
-
-- **Persistencia:** $\\hat Y_{t_0+h}=P_{t_0}$.
-- **Seasonal naive:** $\\hat Y_{t_0+h}=P_{t_0+h-24}$.
-- **Climatología:** media de $Y$ por hora y tipo de día en entrenamiento.
-
-**Métricas:** MAE, RMSE y skill contra seasonal naive:
-
-$$
-\\text{Skill}=1-\\frac{\\text{MAE}_{\\text{modelo}}}{\\text{MAE}_{\\text{naive}}}.
-$$"""),
-    CODE("""# Tabla exacta de particiones rolling-origin
-days = np.array(sorted(set(df["origin_day"])))
-blocks = np.array_split(days, 6)
-part_rows = []
-for k in range(1, 6):
-    tr_days = set().union(*blocks[:k])
-    te_days = set(blocks[k])
-    tr = df[df.origin_day.isin(tr_days)]
-    te = df[df.origin_day.isin(te_days)]
-    part_rows.append({
-        "fold": k,
-        "dias_train": len(tr_days), "dias_test": len(te_days),
-        "origenes_train": tr.origin.nunique(), "origenes_test": te.origin.nunique(),
-        "filas_train": len(tr), "filas_test": len(te),
-        "pct_train_fold": 100 * len(tr) / (len(tr) + len(te)),
-        "pct_test_fold": 100 * len(te) / (len(tr) + len(te)),
-        "test_inicio": min(te_days), "test_fin": max(te_days),
-    })
-part = pd.DataFrame(part_rows)
-display(part.round(2))
-part.to_csv(TAB / "01_particiones.csv", index=False)
-
-# Holdout final (usado para importancia de variables)
-final_tr_days = set(days[:-5])
-final_te_days = set(days[-5:])
-final_tr = df[df.origin_day.isin(final_tr_days)]
-final_te = df[df.origin_day.isin(final_te_days)]
-print(f"Holdout final: train {len(final_tr):,} filas ({100*len(final_tr)/len(df):.1f} %) | "
-      f"test {len(final_te):,} filas ({100*len(final_te)/len(df):.1f} %)")
-print(f"Días: {len(final_tr_days)} train | {len(final_te_days)} test")"""),
-    CODE("""features = ["horizon", "P_origin", "lag1", "lag24", "lag168",
+df = pd.DataFrame(filas)
+FEATURES = ["horizon", "P_origin", "lag1", "lag24", "lag168",
             "roll3", "roll6", "roll24", "std24",
             "prev_day", "prev_week", "target_hour", "target_dow",
-            "target_weekend", "origin_hour", "origin_dow",
+            "target_weekend", "feriado", "origin_hour", "origin_dow",
             "hour_sin1", "hour_cos1", "hour_sin2", "hour_cos2",
             "hour_sin3", "hour_cos3", "dow_sin", "dow_cos"]
 
-days = np.array(sorted(set(df["origin_day"])))
-blocks = np.array_split(days, 6)
+dias = np.array(sorted(set(df["origin_day"])))
+blocks = np.array_split(dias, 6)
+print(f"Filas: {len(df):,} | días de origen: {len(dias)}")
+print("Bloques (días):", [len(b) for b in blocks])"""),
 
-fold_rows = []
-pred_parts = []
-for k in range(1, 6):
+    MD(r"""## 4. Validación: climatología vs. híbrido
+
+Cinco folds cronológicos: se entrena con los bloques anteriores y se evalúa con el siguiente. El fold 5 es el holdout final. La climatología usa la regla de producción: **feriado → celda de fin de semana**."""),
+
+    CODE("""def evaluar_fold(k):
     train_days = set().union(*blocks[:k])
     test_days = set(blocks[k])
     tr = df[df.origin_day.isin(train_days)].copy()
     te = df[df.origin_day.isin(test_days)].copy()
-    if len(te) == 0:
-        continue
 
-    clim = tr.groupby(["target_hour", "target_weekend"])["y"].mean()
-    tr["clim"] = [clim.get((a, b), tr["y"].mean()) for a, b in zip(tr.target_hour, tr.target_weekend)]
-    te["clim"] = [clim.get((a, b), tr["y"].mean()) for a, b in zip(te.target_hour, te.target_weekend)]
+    tr["weekend_prod"] = ((tr["target_dow"] >= 5) | (tr["feriado"] == 1)).astype(int)
+    te["weekend_prod"] = ((te["target_dow"] >= 5) | (te["feriado"] == 1)).astype(int)
 
-    ridge = Pipeline([("sc", StandardScaler()), ("m", Ridge(alpha=1.0))])
-    ridge.fit(tr[features], tr["y"])
-
-    cat_features = ["target_hour", "target_dow"]
-    num_features = [f for f in features if f not in cat_features]
-    ridge_oh = Pipeline([
-        ("pre", ColumnTransformer([
-            ("cat", OneHotEncoder(handle_unknown="ignore"), cat_features),
-            ("num", StandardScaler(), num_features),
-        ])),
-        ("m", Ridge(alpha=1.0)),
-    ])
-    ridge_oh.fit(tr[features], tr["y"])
-
-    gbm = HistGradientBoostingRegressor(max_depth=4, learning_rate=0.05,
-                                        max_iter=500, l2_regularization=1.0,
-                                        min_samples_leaf=15, random_state=0)
-    gbm.fit(tr[features], tr["y"])
-
-    te["pred_ridge"] = ridge.predict(te[features])
-    te["pred_ridge_oh"] = ridge_oh.predict(te[features])
-    te["pred_gbm"] = gbm.predict(te[features])
-
-    # Híbrido: la climatología captura el perfil; el GBM corrige el residuo
+    c48 = tr.groupby(["target_hour", "weekend_prod"])["y"].mean()
+    fb = float(tr["y"].mean())
+    tr["clim"] = [c48.get((a, b), fb) for a, b in zip(tr.target_hour, tr.weekend_prod)]
+    te["clim"] = [c48.get((a, b), fb) for a, b in zip(te.target_hour, te.weekend_prod)]
     tr["resid"] = tr["y"] - tr["clim"]
-    gbm_res = HistGradientBoostingRegressor(max_depth=3, learning_rate=0.03,
-                                            max_iter=150, l2_regularization=10.0,
-                                            min_samples_leaf=30, random_state=0)
-    gbm_res.fit(tr[features], tr["resid"])
-    te["pred_hyb"] = te["clim"] + gbm_res.predict(te[features])
 
-    pred_parts.append(te)
+    gbm = HistGradientBoostingRegressor(
+        max_depth=3, learning_rate=0.03, max_iter=150,
+        l2_regularization=10.0, min_samples_leaf=30, random_state=0)
+    gbm.fit(tr[FEATURES], tr["resid"])
+    pred = te["clim"].values + gbm.predict(te[FEATURES])
 
-    for name, pred in [("persistencia", te["P_origin"]),
-                       ("seasonal_naive", te["prev_day"]),
-                       ("climatologia", te["clim"]),
-                       ("ridge", te["pred_ridge"]),
-                       ("ridge_onehot", te["pred_ridge_oh"]),
-                       ("gbm", te["pred_gbm"]),
-                       ("hibrido", te["pred_hyb"])]:
-        fold_rows.append({"fold": k, "modelo": name, "n": len(te),
-                          "MAE": mean_absolute_error(te["y"], pred),
-                          "RMSE": mean_squared_error(te["y"], pred) ** 0.5})
+    return {
+        "fold": k,
+        "clim48": mean_absolute_error(te.y, te["clim"]),
+        "hibrido": mean_absolute_error(te.y, pred),
+        "rmse_clim": mean_squared_error(te.y, te["clim"]) ** 0.5,
+        "rmse_hib": mean_squared_error(te.y, pred) ** 0.5,
+    }
 
-fold = pd.DataFrame(fold_rows)
-pred_df = pd.concat(pred_parts, ignore_index=True)
-print("Filas de test:", len(pred_df), "| días:", pred_df.origin_day.nunique())
-display(fold.pivot(index="fold", columns="modelo", values="MAE").round(3))
-display(fold.groupby("modelo")[["MAE", "RMSE"]].median().round(3).to_string())"""),
-    MD("""## 5. Resultados
+res = pd.DataFrame([evaluar_fold(k) for k in range(1, 6)]).set_index("fold")
+display(res.round(3))
+print("Resumen:")
+display(res[["clim48", "hibrido"]].agg(["median", "mean"]).round(3))"""),
 
-La tabla anterior es por fold. Ahora se calcula el skill contra seasonal naive y el error por horizonte.
+    MD(r"""### Selección de 11 modelos
 
-**Modelo híbrido.** La climatología captura el perfil diario; el GBM corrige el residuo:
+La comparación completa (climatología, Ridge, GBM, Random Forest, MLP) se corrió aparte y quedó en `reports/tables/01_seleccion_modelos_corregido.csv`. El híbrido es el mejor modelo ML; la climatología es el baseline."""),
 
-$$
-\\hat Y^{\\text{hyb}}_{t_0+h}
-=
-\\hat Y^{\\text{clim}}_{h,d}
-+
-\\hat r_\\theta(x_{t_0},h),
-\\qquad
-r=y-\\hat Y^{\\text{clim}}.
-$$
+    CODE("""sel = pd.read_csv(TAB / "01_seleccion_modelos_corregido.csv")
+piv = sel.pivot(index="fold", columns="modelo", values="MAE")
+display(piv.round(3))
 
-La idea es que el ML no aprenda el perfil desde cero, sino la desviación respecto del perfil típico."""),
-    CODE("""base_mae = fold[fold.modelo == "seasonal_naive"].set_index("fold")["MAE"]
-summary = []
-for name, g in fold.groupby("modelo"):
-    g = g.set_index("fold")
-    skill = 1 - g["MAE"] / base_mae.reindex(g.index)
-    summary.append({"modelo": name, "MAE_mediana": g["MAE"].median(),
-                    "RMSE_mediana": g["RMSE"].median(),
-                    "skill_mediano_vs_naive": skill.median()})
-summary = pd.DataFrame(summary).sort_values("MAE_mediana")
-display(summary.round(3).to_string(index=False))
+resumen = sel.groupby("modelo")["MAE"].agg(["median", "mean"]).sort_values("median")
+resumen.columns = ["MAE mediana", "MAE media"]
+display(resumen.round(3))"""),
 
-# MAE por horizonte
-hor_rows = []
-for hh, g in pred_df.groupby("horizon"):
-    hor_rows.append({
-        "horizonte": hh, "n": len(g),
-        "MAE_naive": mean_absolute_error(g["y"], g["prev_day"]),
-        "MAE_clim": mean_absolute_error(g["y"], g["clim"]),
-        "MAE_ridge": mean_absolute_error(g["y"], g["pred_ridge"]),
-        "MAE_ridge_oh": mean_absolute_error(g["y"], g["pred_ridge_oh"]),
-        "MAE_gbm": mean_absolute_error(g["y"], g["pred_gbm"]),
-        "MAE_hyb": mean_absolute_error(g["y"], g["pred_hyb"]),
-    })
-hor = pd.DataFrame(hor_rows)
-display(hor.round(3).to_string(index=False))
+    MD(r"""## 5. Modelo final y función de pronóstico
 
-fig, ax = plt.subplots()
-ax.plot(hor.horizonte, hor.MAE_naive, "o-", label="seasonal naive", color="#d9822b")
-ax.plot(hor.horizonte, hor.MAE_clim, "o-", label="climatología", color="#6a4c93")
-ax.plot(hor.horizonte, hor.MAE_ridge, "o-", label="Ridge", color="#2f6db3")
-ax.plot(hor.horizonte, hor.MAE_ridge_oh, "o-", label="Ridge + hora one-hot", color="#c0392b")
-ax.plot(hor.horizonte, hor.MAE_gbm, "o-", label="GBM", color="#2e8b57")
-ax.plot(hor.horizonte, hor.MAE_hyb, "o-", label="Híbrido", color="#111111")
-ax.set_xlabel("horizonte (h)"); ax.set_ylabel("MAE (kW)")
-ax.set_title("Error por horizonte")
-ax.legend(frameon=False)
-fig.savefig(FIG / "01_mae_horizonte.png", dpi=150, bbox_inches="tight")
-plt.show()"""),
-    MD("""## 6. Ejemplo de pronóstico a 24 h
+El bundle guarda la climatología, el fallback y el GBM del residuo. `forecast_day(historia, bundle)` devuelve las próximas 24 horas desde la última hora válida."""),
 
-Se elige un día de test con origen a medianoche y se comparan las 24 horas reales con Ridge, GBM y seasonal naive."""),
-    CODE("""# Día laboral de test con más horas observadas (el último, para que el modelo
-# ya haya visto días laborales representativos)
-pred_df["origin_weekday"] = pred_df["origin_day"].map(lambda d: pd.Timestamp(d).dayofweek)
-cand = (pred_df[(pred_df.origin_hour == 0) & (pred_df.origin_weekday < 5)]
-        .groupby("origin_day")["y"].count())
-cand = cand[cand >= 20]
-day = cand.index[-1]
-sel = pred_df[(pred_df.origin_day == day) & (pred_df.origin_hour == 0)].sort_values("target")
-print("Día elegido:", day, "| filas:", len(sel))
+    CODE("""from forecast import forecast_day, forecast_holiday, summary_forecast
 
-fig, ax = plt.subplots(figsize=(12, 4.5))
-ax.plot(sel.target, sel.y, "o-", color="black", label="real", lw=2)
-ax.plot(sel.target, sel.pred_ridge, "o--", label="Ridge", color="#2f6db3")
-ax.plot(sel.target, sel.pred_ridge_oh, "o--", label="Ridge + hora one-hot", color="#c0392b")
-ax.plot(sel.target, sel.pred_gbm, "o--", label="GBM", color="#2e8b57")
-ax.plot(sel.target, sel.pred_hyb, "o--", label="Híbrido", color="#111111", lw=2)
-ax.plot(sel.target, sel.prev_day, "o:", label="seasonal naive", color="#d9822b")
-ax.plot(sel.target, sel.clim, "o:", label="climatología", color="#6a4c93")
-ax.set_title(f"Pronóstico a 24 h — origen {day} 00:00")
-ax.set_ylabel("kW"); ax.set_xlabel("hora local")
-ax.legend(frameon=False)
-fig.savefig(FIG / "01_ejemplo_24h.png", dpi=150, bbox_inches="tight")
-plt.show()"""),
-    MD("""## 7. Modelo final, funcionalidad y generalización
+bundle = joblib.load(ROOT / "models" / "pronostico_24h_corregido.joblib")
+print("Bundle:", bundle["tipo"], "| fallback:", round(bundle["fallback"], 3))
 
-El modelo final es el **híbrido con residuo GBM regularizado**. Se entrena con todos los días menos los últimos 5 y se guarda junto con la climatología para pronosticar días nuevos."""),
-    CODE("""# Modelo final: híbrido con residuo regularizado
-final_days = set(days[:-5])
-final_te_days = set(days[-5:])
-final_tr = df[df.origin_day.isin(final_days)].copy()
-final_te = df[df.origin_day.isin(final_te_days)].copy()
-
-clim_final = final_tr.groupby(["target_hour", "target_weekend"])["y"].mean()
-final_tr["clim"] = [clim_final.get((a, b), final_tr["y"].mean()) for a, b in zip(final_tr.target_hour, final_tr.target_weekend)]
-final_te["clim"] = [clim_final.get((a, b), final_tr["y"].mean()) for a, b in zip(final_te.target_hour, final_te.target_weekend)]
-final_tr["resid"] = final_tr["y"] - final_tr["clim"]
-final_te["resid"] = final_te["y"] - final_te["clim"]
-
-gbm_final = HistGradientBoostingRegressor(max_depth=3, learning_rate=0.03,
-                                          max_iter=150, l2_regularization=10.0,
-                                          min_samples_leaf=30, random_state=0)
-gbm_final.fit(final_tr[features], final_tr["resid"])
-
-final_tr["pred"] = final_tr["clim"] + gbm_final.predict(final_tr[features])
-final_te["pred"] = final_te["clim"] + gbm_final.predict(final_te[features])
-mae_tr = mean_absolute_error(final_tr["y"], final_tr["pred"])
-mae_te = mean_absolute_error(final_te["y"], final_te["pred"])
-print(f"Modelo final — MAE train {mae_tr:.4f} | MAE test {mae_te:.4f} | brecha {mae_te - mae_tr:.4f}")
-print(f"RMSE test {mean_squared_error(final_te['y'], final_te['pred']) ** 0.5:.4f}")
-
-bundle = {"features": features, "clim": clim_final,
-          "fallback": float(final_tr["y"].mean()), "gbm_res": gbm_final}
-joblib.dump(bundle, MODELS / "pronostico_24h.joblib")
-
-# Importancia del residuo
-imp = permutation_importance(gbm_final, final_te[features], final_te["resid"],
-                             scoring="neg_mean_absolute_error",
-                             n_repeats=3, random_state=0)
-imp_df = pd.DataFrame({"feature": features,
-                       "importance": imp.importances_mean}).sort_values("importance", ascending=False)
-display(imp_df.head(12).round(4).to_string(index=False))
-imp_df.to_csv(TAB / "01_importancia.csv", index=False)
-
-fig, ax = plt.subplots(figsize=(8, 4))
-top = imp_df.head(10).iloc[::-1]
-ax.barh(top.feature, top.importance, color="#2f6db3")
-ax.set_xlabel("aumento del MAE al barajar")
-ax.set_title("Importancia del residuo — GBM")
-fig.savefig(FIG / "01_importancia.png", dpi=150, bbox_inches="tight")
-plt.show()
-
-h.to_csv(OUT / "potencia_horaria.csv")
-fold.to_csv(TAB / "01_metricas_folds.csv", index=False)
-summary.to_csv(TAB / "01_resumen_modelos.csv", index=False)
-hor.to_csv(TAB / "01_mae_horizonte.csv", index=False)
-print("Modelo guardado en", MODELS / "pronostico_24h.joblib")"""),
-    MD("""### Funcionalidad: pronóstico de un día
-
-`forecast_day(historia, bundle)` recibe la serie horaria hasta el origen y devuelve las próximas 24 h con la curva, la energía diaria, el pico y la hora del pico. El ejemplo usa la historia hasta el 16-11 23:00 para pronosticar el 17-11."""),
-    CODE("""import sys
-sys.path.insert(0, str(Path.cwd()))
-from forecast import forecast_day, summary_forecast
-
-bundle = joblib.load(MODELS / "pronostico_24h.joblib")
-hist = h["P"].loc[:"2026-11-16 23:00"].dropna()
+hist = p.loc[:"2026-11-28 23:00"].dropna()
 fc = forecast_day(hist, bundle)
-display(fc.round(3))
-display(pd.DataFrame([summary_forecast(fc)]).round(2))
+print("Ventana:", fc["target"].min(), "->", fc["target"].max())
+display(fc.round({"P_hat": 3, "P_clim": 3, "resid_hat": 3}).head(8))
+print(summary_forecast(fc))"""),
 
-actual = h["P"].loc["2026-11-17"].dropna()
-fc_match = fc.set_index("target").loc[actual.index]
-print(f"Real 11-17 ({len(actual)} h): {actual.sum():.1f} kWh | pico {actual.max():.2f} kW")
-print(f"Pronóstico en las mismas horas: {fc_match['P_hat'].sum():.1f} kWh | "
-      f"MAE {mean_absolute_error(actual, fc_match['P_hat']):.3f} kW")"""),
-    MD("""### ¿Memoriza? Cuatro controles
-
-1. **Brecha train/test** del modelo final.
-2. **Etiquetas barajadas:** si memoriza, el test no cae al azar.
-3. **Curva de aprendizaje:** el test debe mejorar con más días.
-4. **Ablación de features:** el modelo debe usar las variables, no una tabla."""),
-    CODE("""# 1. Brecha
-print(f"Brecha train/test: {mae_te - mae_tr:.4f}")
-
-# 2. Etiquetas barajadas
-base_mean = float(final_tr["y"].mean())
-mean_mae = mean_absolute_error(final_te["y"], np.full(len(final_te), base_mean))
-shuffle_scores = []
-for seed in range(5):
-    tr_sh = final_tr.copy()
-    tr_sh["y"] = np.random.RandomState(seed).permutation(tr_sh["y"].values)
-    clim_sh = tr_sh.groupby(["target_hour", "target_weekend"])["y"].mean()
-    tr_sh["clim"] = [clim_sh.get((a, b), tr_sh["y"].mean()) for a, b in zip(tr_sh.target_hour, tr_sh.target_weekend)]
-    tr_sh["resid"] = tr_sh["y"] - tr_sh["clim"]
-    g = HistGradientBoostingRegressor(max_depth=3, learning_rate=0.03, max_iter=150,
-                                      l2_regularization=10.0, min_samples_leaf=30,
-                                      random_state=seed)
-    g.fit(tr_sh[features], tr_sh["resid"])
-    te_sh = final_te.copy()
-    te_sh["clim"] = [clim_sh.get((a, b), tr_sh["y"].mean()) for a, b in zip(te_sh.target_hour, te_sh.target_weekend)]
-    p = te_sh["clim"] + g.predict(te_sh[features])
-    shuffle_scores.append(mean_absolute_error(final_te["y"], p))
-print(f"Etiquetas barajadas: media {np.mean(shuffle_scores):.4f} | "
-      f"rango [{np.min(shuffle_scores):.4f}, {np.max(shuffle_scores):.4f}] | "
-      f"media baseline {mean_mae:.4f}")
-
-# 3. Curva de aprendizaje
-curve_rows = []
-for n in [5, 10, 15, 20, 25]:
-    sub = df[df.origin_day.isin(set(days[:n]))].copy()
-    clim_n = sub.groupby(["target_hour", "target_weekend"])["y"].mean()
-    sub["clim"] = [clim_n.get((a, b), sub["y"].mean()) for a, b in zip(sub.target_hour, sub.target_weekend)]
-    te_n = final_te.copy()
-    te_n["clim"] = [clim_n.get((a, b), sub["y"].mean()) for a, b in zip(te_n.target_hour, te_n.target_weekend)]
-    sub["resid"] = sub["y"] - sub["clim"]
-    g = HistGradientBoostingRegressor(max_depth=3, learning_rate=0.03, max_iter=150,
-                                      l2_regularization=10.0, min_samples_leaf=30,
-                                      random_state=0)
-    g.fit(sub[features], sub["resid"])
-    curve_rows.append({"dias_train": n, "filas_train": len(sub),
-                       "MAE_train": mean_absolute_error(sub["y"], sub["clim"] + g.predict(sub[features])),
-                       "MAE_test": mean_absolute_error(final_te["y"], te_n["clim"] + g.predict(final_te[features]))})
-curve = pd.DataFrame(curve_rows)
-display(curve.round(3))
-
+    CODE("""real29 = p.loc["2026-11-29":"2026-11-29 23:00"].dropna()
 fig, ax = plt.subplots()
-ax.plot(curve.dias_train, curve.MAE_train, "o-", label="train", color="#6a4c93")
-ax.plot(curve.dias_train, curve.MAE_test, "o-", label="test", color="#2e8b57")
-ax.set_xlabel("días de entrenamiento"); ax.set_ylabel("MAE (kW)")
-ax.set_title("Curva de aprendizaje — híbrido")
+ax.plot(real29.index, real29.values, color="#0f172a", lw=2, label="Real")
+ax.plot(fc["target"], fc["P_hat"], color="#2563eb", lw=2.2, label="Pronóstico")
+ax.plot(fc["target"], fc["P_clim"], color="#94a3b8", ls=":", lw=1.4, label="Climatología")
+ax.set_title("Pronóstico del 29-11 con origen en el 28-11 23:00")
+ax.set_ylabel("kW")
 ax.legend(frameon=False)
-fig.savefig(FIG / "01_learning_curve.png", dpi=150, bbox_inches="tight")
+plt.tight_layout()
 plt.show()
 
-# 4. Ablación
-ablations = {
-    "completo": features,
-    "sin prev_day": [f for f in features if f != "prev_day"],
-    "sin prev_day/prev_week": [f for f in features if f not in ("prev_day", "prev_week")],
-    "sin lags": [f for f in features if f not in ("lag1", "lag24", "lag168")],
-    "sin calendario": [f for f in features if f not in ("target_hour", "target_dow", "target_weekend",
-                                                         "hour_sin1", "hour_cos1", "hour_sin2", "hour_cos2",
-                                                         "hour_sin3", "hour_cos3", "dow_sin", "dow_cos")],
-}
-abl_rows = []
-for name, feats in ablations.items():
-    clim_a = final_tr.groupby(["target_hour", "target_weekend"])["y"].mean()
-    tr_a = final_tr.copy(); te_a = final_te.copy()
-    tr_a["clim"] = [clim_a.get((a, b), tr_a["y"].mean()) for a, b in zip(tr_a.target_hour, tr_a.target_weekend)]
-    te_a["clim"] = [clim_a.get((a, b), tr_a["y"].mean()) for a, b in zip(te_a.target_hour, te_a.target_weekend)]
-    tr_a["resid"] = tr_a["y"] - tr_a["clim"]
-    g = HistGradientBoostingRegressor(max_depth=3, learning_rate=0.03, max_iter=150,
-                                      l2_regularization=10.0, min_samples_leaf=30,
-                                      random_state=0)
-    g.fit(tr_a[feats], tr_a["resid"])
-    abl_rows.append({"ablacion": name, "MAE_test": mean_absolute_error(te_a["y"], te_a["clim"] + g.predict(te_a[feats]))})
-abl = pd.DataFrame(abl_rows)
-display(abl.round(4))
+err = summary_forecast(fc)["energia_kwh"] - real29.sum()
+print(f"Energía: {summary_forecast(fc)['energia_kwh']:.1f} kWh vs {real29.sum():.1f} real "
+      f"({err:+.2f} kWh)")"""),
 
-gen = pd.DataFrame([
-    {"prueba": "brecha_train_test", "valor": mae_te - mae_tr},
-    {"prueba": "shuffle_MAE_media", "valor": float(np.mean(shuffle_scores))},
-    {"prueba": "baseline_media_MAE", "valor": mean_mae},
-    {"prueba": "learning_curve_test_final", "valor": float(curve.MAE_test.iloc[-1])},
-])
-gen.to_csv(TAB / "01_generalizacion.csv", index=False)
-abl.to_csv(TAB / "01_ablacion.csv", index=False)
-curve.to_csv(TAB / "01_learning_curve.csv", index=False)
-print("Guardado en", TAB)"""),
-    MD("""## 8. Conclusiones
+    MD(r"""### Regla de feriado
 
-- El **modelo final es el híbrido con residuo GBM regularizado**; la climatología es el **baseline**, no el modelo.
-- El híbrido mejora ~8 % a la climatología (0,274 vs 0,298) y ~11 % al GBM solo (0,307); RMSE 0,454 y skill 0,634.
-- El **último fold es difícil**: test MAE 0,643, train 0,150, brecha 0,493. El mediano 0,274 es el rendimiento típico, no el peor caso.
-- **No memoriza ruido:** con etiquetas barajadas el MAE cae a 1,274 (baseline 1,271). La curva de aprendizaje baja de 0,784 a 0,631 al crecer el train. La brecha se reporta.
-- **Funcionalidad:** `forecast_day` entrega 24 h, energía diaria y pico. Para el 17-11: 172,7 kWh y pico 10,15 kW a las 11:00; el real fue 161,4 kWh en 21 h; en las mismas horas, 156,0 kWh y MAE 0,317 kW.
-- El primer lunes completo (10-19) no se predice bien por cobertura; el 11-16 es un día atípico.
-- La cobertura manda: 47 días, 45,3 % de faltantes y ~609 horas válidas. El proyecto es un MVP.
-- Próximos pasos: más días continuos, feriados/ocupación y pronóstico probabilístico con cuantiles.
+Si el día es festivo, el edificio no tiene ocupación laboral. El modelo usa la celda de fin de semana y **anula el residuo**: `g = 0`. Se valida con el 16-11, el único feriado medido."""),
+
+    CODE("""fc16 = forecast_holiday("2026-11-16", bundle)
+real16 = p.loc["2026-11-16":"2026-11-16 23:00"].dropna()
+s16 = summary_forecast(fc16)
+print(f"16-11: {s16['energia_kwh']:.2f} kWh vs {real16.sum():.2f} real "
+      f"({s16['energia_kwh'] - real16.sum():+.2f} kWh)")
+print(f"Pico: {s16['pico_kw']:.2f} kW a las {pd.Timestamp(s16['hora_pico']):%H:%M}")
+print(f"MAE horario: {np.mean(np.abs(fc16.set_index('target')['P_hat'].reindex(real16.index).values - real16.values)):.4f} kW")
+
+fc8 = forecast_holiday("2026-12-08", bundle)
+s8 = summary_forecast(fc8)
+print(f"\\n8-12-2026: {s8['energia_kwh']:.1f} kWh | pico {s8['pico_kw']:.2f} kW "
+      f"a las {pd.Timestamp(s8['hora_pico']):%H:%M}")"""),
+
+    MD(r"""## 6. Backtest rolling día por día
+
+Cada día se pronostica solo con historia anterior. El resultado está en `reports/tables/01_backtest_diario_24h.csv`."""),
+
+    CODE("""bt = pd.read_csv(TAB / "01_backtest_diario_24h.csv", parse_dates=["fecha"])
+err = bt["pred_kwh"] - bt["real_kwh"]
+ape = (err.abs() / bt["real_kwh"] * 100)
+
+print(f"Días: {len(bt)}")
+print(f"Error mediano: {err.abs().median():.2f} kWh ({ape.median():.2f} %)")
+print(f"Error medio:   {err.abs().mean():.2f} kWh ({ape.mean():.2f} %)")
+print(f"MAE horario:   {bt['mae_kw'].mean():.3f} kW")
+print(f"Peor día:      {bt.loc[err.abs().idxmax(), 'fecha']:%d-%m-%Y} "
+      f"({err.loc[err.abs().idxmax()]:+.2f} kWh)")
+
+fig, ax = plt.subplots(figsize=(12, 4))
+ax.bar(bt["fecha"], bt["real_kwh"], color="#cbd5e1", width=0.7, label="Real")
+ax.plot(bt["fecha"], bt["pred_kwh"], color="#2563eb", marker="o", ms=4, lw=2, label="Pronóstico")
+ax.set_title("Backtest rolling: energía diaria")
+ax.set_ylabel("kWh")
+ax.legend(frameon=False)
+plt.tight_layout()
+plt.show()"""),
+
+    MD(r"""## 7. Variables exógenas y benchmark
+
+El clima del campus se probó con Open-Meteo. Correlaciona en crudo (radiación difusa 0,57) pero no mejora el modelo. El feriado es la variable que manda."""),
+
+    CODE("""corr = pd.read_csv(TAB / "01_clima_correlaciones_horarias.csv")
+display(corr.head(8)[["variable", "r", "rho", "p"]].round(3))
+
+fer = pd.read_csv(TAB / "01_feriado_efecto.csv")
+display(fer.round(2))"""),
+
+    CODE("""bench = pd.read_csv(TAB / "01_benchmark_modelos.csv")
+bpiv = bench.pivot(index="fold", columns="modelo", values="MAE")
+bres = pd.DataFrame({
+    "MAE mediana": bpiv.median(),
+    "MAE media": bpiv.mean(),
+    "Holdout": bpiv.loc[5],
+}).sort_values("MAE media")
+display(bres.round(3))"""),
+
+    MD(r"""### Interpretabilidad
+
+Importancia por permutación en el fold 5. Los modelos directos se apoyan en la hora y el día de la semana; el híbrido, en el nivel reciente, porque la forma ya la pone la climatología. Ninguna variable climática aparece."""),
+
+    CODE("""Image(filename=str(ROOT / "reports" / "figures" / "06_interpretabilidad.png"), width=900)"""),
+
+    MD(r"""## 8. Limitaciones y próximos pasos
+
+- **25 días completos y un solo feriado.** La climatología tiene ~25 muestras por celda laboral y ~7 por celda de fin de semana. Es un MVP metodológico, no un modelo de producción.
+- **El clima no entra.** Se probó y no aporta; la carga es de ocupación.
+- **El pico no está garantizado.** El modelo predice la curva media, no el máximo.
+- **La banda es empírica.** ±1,28σ del error horario rolling, no un intervalo con garantía.
+- **La prueba prospectiva del 8-12** está definida y pendiente de datos reales.
+
+**Para consolidar:** más meses de serie continua, un modelo de cuantiles para el intervalo y la prueba prospectiva del 8-12.
+
+---
+
+| Archivo | Qué es |
+|---|---|
+| `forecast.py` | `forecast_day`, `forecast_holiday`, `summary_forecast` |
+| `models/pronostico_24h_corregido.joblib` | Climatología, fallback y GBM del residuo |
+| `dashboard.py` | Interfaz Streamlit con 4 pestañas |
+| `alerts.py` | Avisos del día por Telegram |
+| `EXOGENAS_Y_BENCHMARK.md` | Clima, feriados, benchmark e interpretabilidad |
 """),
 ]
 
-if __name__ == "__main__":
-    build(cells, "01_forecast_potencia.ipynb")
-    print("Listo.")
+build(cells, "01_forecast_potencia.ipynb")
