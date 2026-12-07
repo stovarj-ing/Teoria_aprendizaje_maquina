@@ -94,6 +94,11 @@ def _pearson(a, b):
 
 
 def hourly_correlations(p: pd.Series, w: pd.DataFrame) -> pd.DataFrame:
+    """Correlación directa de cada variable climática con la potencia horaria.
+
+    No se ajusta por la hora del día: el clima se reporta como descriptor.
+    La columna `r_dentro_hora` queda solo como control de robustez.
+    """
     hour = p.index.hour
     weekend = (p.index.dayofweek >= 5).astype(int)
     clim = p.groupby([hour, weekend]).transform("mean")
@@ -103,15 +108,17 @@ def hourly_correlations(p: pd.Series, w: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for col in w.columns:
         raw_r, raw_p = _pearson(p, w[col])
+        d = pd.concat([p, w[col]], axis=1).dropna()
+        rho = float(stats.spearmanr(d.iloc[:, 0], d.iloc[:, 1])[0]) if len(d) > 10 else np.nan
         res_r, res_p = _pearson(resid, w_anom[col])
         rows.append({
             "variable": col,
-            "r_cruda": raw_r, "p_cruda": raw_p,
-            "r_residuo": res_r, "p_residuo": res_p,
+            "r": raw_r, "p": raw_p, "rho": rho,
+            "r_dentro_hora": res_r, "p_dentro_hora": res_p,
         })
     out = pd.DataFrame(rows)
-    out["abs_r_residuo"] = out["r_residuo"].abs()
-    return out.sort_values("abs_r_residuo", ascending=False)
+    out["abs_r"] = out["r"].abs()
+    return out.sort_values("abs_r", ascending=False)
 
 
 def daily_correlations(p: pd.Series, w: pd.DataFrame) -> pd.DataFrame:
@@ -216,8 +223,8 @@ def main():
 
     hc = hourly_correlations(p, w)
     hc.to_csv(TAB / "01_clima_correlaciones_horarias.csv", index=False)
-    print("\n=== Correlación horaria con el consumo ===")
-    print(hc.head(12).round(3).to_string(index=False))
+    print("\n=== Correlación del clima con el consumo horario ===")
+    print(hc.head(12)[["variable", "r", "rho", "p"]].round(3).to_string(index=False))
 
     dc = daily_correlations(p, w)
     dc.to_csv(TAB / "01_clima_correlaciones_diarias.csv", index=False)

@@ -304,7 +304,10 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `analysis/rf_stability.py` | Estabilidad del RF entre semillas |
 | `data/processed/clima_horario.csv` | Caché horario de Open-Meteo |
 | `reports/tables/01_benchmark_modelos.csv` | MAE/RMSE por fold y modelo |
-| `reports/tables/01_clima_correlaciones_horarias.csv` | Correlación cruda y sin ciclo diario |
+| `reports/tables/01_clima_correlaciones_horarias.csv` | Correlación del clima con el consumo |
+| `analysis/consumption_index.py` | Índice de consumo esperado (hora + tipo + clima) |
+| `reports/tables/01_indice_consumo.csv` | Índice, potencia observada y componentes |
+| `reports/figures/07_indice_consumo.png` | Dispersión índice vs. real y una semana |
 | `reports/tables/01_feriado_efecto.csv` | Energía media por tipo de día |
 | `reports/figures/06_interpretabilidad.png` | Importancia por permutación |
 | `dashboard.py` | Dashboard Streamlit: curvas, validación y modelo |
@@ -390,7 +393,9 @@ Decisiones de la interfaz:
 
 Documento completo: [`EXOGENAS_Y_BENCHMARK.md`](EXOGENAS_Y_BENCHMARK.md).
 
-**Clima (Open-Meteo, campus La Nubia).** La correlación cruda con temperatura es 0,45, pero al quitar el ciclo diario cae a **0,10–0,12**. Ninguna variable climática es significativa contra la energía diaria (p > 0,29) y agregarlas **empeora** el modelo (híbrido 0,224 → 0,233 de mediana). El bloque es de ocupación, no térmico.
+**Clima (Open-Meteo, campus La Nubia).** Correlaciona con el consumo: radiación difusa **r = 0,57**, temperatura **0,45**, con p < 0,001. Es un **descriptor**, no un predictor: no mejora el MAE (0,224 → 0,233) y la relación se diluye al comparar dentro de la misma hora. Contra la energía diaria no hay significancia (p > 0,29). El bloque es de ocupación, no térmico.
+
+**Una sola variable.** El **índice de consumo esperado** —hora × tipo de día + clima— correlaciona **0,927** con la potencia y explica el **86 %** de la varianza, con validación cruzada por día. El clima forma parte del índice pero no agrega varianza (−0,2 pp).
 
 **Feriados.** El 16-11 consumió 262,91 kWh, prácticamente igual a un fin de semana (263,22) y **−19,6 kWh (−6,9 %)** contra un laboral (282,51). Es la variable exógena que manda, 30 veces más que el clima.
 

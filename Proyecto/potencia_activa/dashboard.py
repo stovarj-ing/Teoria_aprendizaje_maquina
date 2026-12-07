@@ -35,6 +35,8 @@ CLIMA_MODELO = ROOT / "reports" / "tables" / "01_clima_modelo.csv"
 FERIADO_EFECTO = ROOT / "reports" / "tables" / "01_feriado_efecto.csv"
 BENCHMARK = ROOT / "reports" / "tables" / "01_benchmark_modelos.csv"
 IMPORTANCIA_FIG = ROOT / "reports" / "figures" / "06_interpretabilidad.png"
+INDICE = ROOT / "reports" / "tables" / "01_indice_consumo.csv"
+INDICE_FIG = ROOT / "reports" / "figures" / "07_indice_consumo.png"
 
 NOMBRES_CLIMA = {
     "apparent_temperature": "Temp. aparente",
@@ -272,31 +274,20 @@ def fig_scatter(df: pd.DataFrame) -> go.Figure:
 
 
 def fig_clima(corr: pd.DataFrame) -> go.Figure:
-    top_raw = corr.reindex(corr["r_cruda"].abs().sort_values(ascending=False).index).head(8)
-    top_res = corr.nlargest(8, "abs_r_residuo")
-    d = (pd.concat([top_raw, top_res])
-         .drop_duplicates("variable")
-         .sort_values("r_cruda"))
+    d = corr.reindex(corr["r"].abs().sort_values(ascending=False).index).head(10).iloc[::-1].copy()
     d["nombre"] = d["variable"].map(NOMBRES_CLIMA).fillna(d["variable"])
-    fig = go.Figure()
-    for _, r in d.iterrows():
-        fig.add_trace(go.Scatter(
-            x=[r["r_cruda"], r["r_residuo"]], y=[r["nombre"], r["nombre"]],
-            mode="lines", line=dict(color="#cbd5e1", width=2),
-            showlegend=False, hoverinfo="skip"))
-    fig.add_trace(go.Scatter(
-        x=d["r_cruda"], y=d["nombre"], mode="markers", name="Cruda",
-        marker=dict(color="#94a3b8", size=10),
-        hovertemplate="%{y}<br>cruda %{x:.2f}<extra></extra>"))
-    fig.add_trace(go.Scatter(
-        x=d["r_residuo"], y=d["nombre"], mode="markers", name="Sin ciclo diario",
-        marker=dict(color=C_FC, size=10),
-        hovertemplate="%{y}<br>sin ciclo %{x:.2f}<extra></extra>"))
+    fig = go.Figure(go.Bar(
+        x=d["r"], y=d["nombre"], orientation="h",
+        marker=dict(color=C_FC, cornerradius=4),
+        text=[f"{v:.2f}" for v in d["r"]], textposition="outside",
+        customdata=d["rho"],
+        hovertemplate="%{y}<br>r = %{x:.2f}<br>Spearman = %{customdata:.2f}<extra></extra>",
+    ))
     fig.add_vline(x=0, line_color="#64748b", line_width=1)
-    fig = layout(fig, "Correlación con la potencia horaria", height=520)
-    fig.update_layout(hovermode="closest")
+    fig = layout(fig, "Correlación con la potencia horaria", height=480)
+    fig.update_layout(hovermode="closest", showlegend=False)
     fig.update_yaxes(title_text=None)
-    fig.update_xaxes(range=[-0.2, 0.62], zeroline=False, title_text="Correlación (r)")
+    fig.update_xaxes(range=[0, 0.72], title_text="Correlación de Pearson (r)")
     return fig
 
 
@@ -590,7 +581,7 @@ with tab_analisis:
     st.subheader("Variables exógenas: qué mueve el consumo")
     st.caption(
         "Clima del campus (Open-Meteo, La Nubia) y feriados, medidos sobre la serie corregida. "
-        "La columna «sin ciclo diario» le quita la hora del día a ambas series."
+        "La correlación del clima es directa, sin ajustar por la hora."
     )
 
     faltan = [p.name for p in (CLIMA_CORR, FERIADO_EFECTO, CLIMA_MODELO) if not p.exists()]
@@ -604,9 +595,33 @@ with tab_analisis:
         fer = pd.read_csv(FERIADO_EFECTO)
         cm = pd.read_csv(CLIMA_MODELO)
 
-        fila_max = corr.loc[corr["r_cruda"].abs().idxmax()]
-        crudo = float(fila_max["r_cruda"])
-        ajustado = float(fila_max["r_residuo"])
+        st.markdown("**Una sola variable: índice de consumo esperado**")
+        st.caption(
+            "hora × tipo de día + clima, con validación cruzada por día. "
+            "Es la descripción del comportamiento, no un modelo de pronóstico."
+        )
+        if INDICE.exists():
+            idx = pd.read_csv(INDICE)
+            r_idx = float(idx["P"].corr(idx["ICE"]))
+            r2_idx = r_idx ** 2
+            r2_sin = float(idx["P"].corr(idx["ICE_sin_clima"]) ** 2)
+            cc1, cc2, cc3 = st.columns(3)
+            cc1.metric("r del índice", f"{r_idx:.3f}")
+            cc2.metric("Varianza explicada", f"{r2_idx * 100:.1f} %")
+            cc3.metric(
+                "Aporte del clima", f"{(r2_idx - r2_sin) * 100:+.1f} pp",
+                help="Puntos porcentuales de varianza que agrega el clima al índice.",
+            )
+            if INDICE_FIG.exists():
+                st.image(str(INDICE_FIG), width="stretch")
+        else:
+            st.info("Corré `python analysis/consumption_index.py` para generar el índice.")
+
+        st.divider()
+
+        fila_max = corr.loc[corr["r"].abs().idxmax()]
+        crudo = float(fila_max["r"])
+        rho_max = float(fila_max["rho"])
         nombre_max = NOMBRES_CLIMA.get(fila_max["variable"], fila_max["variable"])
         fila_fer = fer[fer["tipo"] == "feriado"].iloc[0]
         piv = cm.pivot(index="fold", columns="conjunto", values="MAE_hibrido")
@@ -614,13 +629,12 @@ with tab_analisis:
 
         c1, c2, c3, c4 = st.columns(4)
         c1.metric(
-            "r cruda", f"{crudo:.2f}",
-            help=f"{nombre_max}: correlación cruda con la potencia horaria.",
+            "r del clima", f"{crudo:.2f}",
+            help=f"{nombre_max}: correlación de Pearson con la potencia horaria.",
         )
         c2.metric(
-            "r sin ciclo", f"{ajustado:.2f}",
-            delta=f"{ajustado - crudo:+.2f}", delta_color="off",
-            help=f"{nombre_max}, después de quitar la hora del día. Es la misma variable.",
+            "Spearman", f"{rho_max:.2f}",
+            help=f"{nombre_max}: correlación de rangos, robusta a no linealidad.",
         )
         c3.metric(
             "Feriado", f"{fila_fer['dif_vs_laboral']:+.1f} kWh",
@@ -634,20 +648,21 @@ with tab_analisis:
 
         left, right = st.columns([1.35, 1])
         with left:
-            st.markdown("**Correlación con el consumo horario**")
+            st.markdown("**Correlación del clima con el consumo horario**")
             st.plotly_chart(fig_clima(corr), theme=None)
-            st.caption("Cada línea une la correlación cruda con la que queda al quitar el ciclo diario.")
+            st.caption("Correlación directa, sin ajustar por la hora. El hover muestra el Spearman.")
         with right:
             st.markdown("**Energía media por tipo de día**")
             st.plotly_chart(fig_feriado(fer), theme=None)
             st.caption("El feriado es indistinguible de un fin de semana.")
 
         st.markdown(
-            f"- La variable más correlacionada en crudo es **{nombre_max}**: **{crudo:.2f}**. "
-            f"Al quitarle la hora del día queda en **{ajustado:.2f}**: era el ciclo compartido.\n"
-            f"- Agregar clima **empeora** el MAE del híbrido en **{d_clima:+.3f} kW**.\n"
+            f"- La variable más correlacionada es **{nombre_max}**: r = **{crudo:.2f}** "
+            f"(Spearman {rho_max:.2f}).\n"
             f"- El feriado vale **{fila_fer['dif_vs_laboral']:+.1f} kWh/día ({fila_fer['dif_%']:+.1f} %)**, "
-            "mucho más que cualquier variable climática."
+            "mucho más que cualquier variable climática.\n"
+            f"- El clima **describe** el comportamiento, pero no mejora el MAE del híbrido "
+            f"(**{d_clima:+.3f} kW**): se usa para explicar, no para pronosticar."
         )
 
         st.divider()

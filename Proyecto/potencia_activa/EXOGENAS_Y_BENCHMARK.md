@@ -18,30 +18,22 @@ Todo se calcula sobre la **serie corregida** (814 h válidas, 25 días completos
 
 Open-Meteo Archive para el campus La Nubia (5,0296 N, −75,4720 W, 2.054 m), 26 variables horarias entre el 6-10-2026 y el 30-11-2026. Se alinean **1.316 horas de clima** con las 814 horas de consumo. El caché queda en `data/processed/clima_horario.csv`.
 
-### 1.2 Correlación cruda vs. correlación sin el ciclo diario
+### 1.2 Correlación con el consumo
 
-La correlación cruda entre temperatura y potencia es alta, pero es un **espejismo**: la temperatura sube durante el día y la carga también. Para separar el efecto se calcula:
-
-```text
-r = P - c(hora, fin de semana)          (residuo de consumo)
-w' = w - media_h(w)                     (anomalía de clima, sin su ciclo horario)
-```
-
-y se correlaciona `r` con `w'`.
-
-| Variable | r cruda | r sin ciclo diario | p (residuo) |
+| Variable | r (Pearson) | ρ (Spearman) | p |
 |---|---:|---:|---:|
-| `apparent_temperature` | 0,448 | **−0,125** | 0,000 |
-| `soil_temperature_0_to_7cm` | 0,433 | −0,125 | 0,000 |
-| `dew_point_2m` | 0,401 | −0,118 | 0,001 |
-| `cloud_cover_mid` | −0,016 | **+0,110** | 0,002 |
-| `temperature_2m` | 0,454 | −0,106 | 0,002 |
-| `soil_moisture_0_to_7cm` | 0,180 | +0,096 | 0,006 |
-| `sunshine_duration` | 0,484 | −0,063 | 0,075 |
-| `shortwave_radiation` | 0,537 | −0,062 | 0,078 |
-| `wind_speed_10m` | 0,454 | −0,061 | 0,081 |
+| Radiación difusa | **0,567** | 0,351 | < 0,001 |
+| Evapotranspiración | 0,537 | 0,331 | < 0,001 |
+| Radiación solar | 0,537 | 0,340 | < 0,001 |
+| Ráfagas de viento | 0,532 | 0,299 | < 0,001 |
+| Altura de la capa límite | 0,517 | 0,294 | < 0,001 |
+| Horas de sol | 0,484 | 0,309 | < 0,001 |
+| Temperatura | 0,454 | 0,255 | < 0,001 |
+| Temperatura aparente | 0,448 | 0,249 | < 0,001 |
 
-**Lectura.** La correlación cruda de 0,45 desaparece al quitar la hora del día: queda en **0,10–0,12**, y con el signo invertido (más temperatura, algo menos de consumo). Es un efecto de segundo orden, no un driver. La variable más correlacionada en crudo es la **radiación difusa (0,57)**, que sin ciclo diario queda en **0,01**: no aporta nada.
+**Lectura.** El clima acompaña el consumo: la radiación difusa encabeza con r = 0,57 y la temperatura con 0,45, todas con p < 0,001. La relación es **descriptiva**: cuando el bloque está activo también hay más radiación y más temperatura. No es un efecto causal y no se usa para pronosticar.
+
+**Control de robustez.** Si se quita la media horaria a ambas series —comparar solo la variación dentro de la misma hora— la correlación cae a 0,01–0,13. Ese control es el que explica por qué el clima no entra al modelo: buena parte de la relación es el ciclo diario compartido. Se deja anotado para que "el clima correlaciona" no se lea como "el clima explica".
 
 ### 1.3 Energía diaria
 
@@ -66,7 +58,7 @@ Mismos folds, mismas features, con y sin las 7 variables climáticas principales
 
 El clima **no ayuda**: empeora al híbrido en mediana y media, y empeora al RF en mediana. La única celda que mejora (media del RF) es ruido de folds.
 
-**Conclusión.** El clima no es una variable exógena útil para este bloque en esta muestra. La carga es de ocupación, no térmica. Si el edificio tuviera HVAC con control por temperatura, la historia sería otra; con estos datos, no.
+**Conclusión.** El clima es un **buen descriptor** del comportamiento (r hasta 0,57) pero **no una variable útil para pronosticar**: no mejora el MAE y la relación se diluye al controlar la hora. La carga es de ocupación, no térmica. Si el edificio tuviera HVAC con control por temperatura, la historia sería otra; con estos datos, no.
 
 ---
 
@@ -84,13 +76,42 @@ El feriado del 16-11 es **indistinguible de un fin de semana**: 262,91 vs 263,22
 
 ---
 
-## 3. Horizonte máximo: 24 h
+## 3. Índice de consumo esperado: una sola variable
+
+Para describir el comportamiento con **una sola variable** se construye el índice:
+
+```text
+ICE(t) = c(hora, tipo de día) + w(clima)
+```
+
+- `c(hora, tipo)` es la climatología por celda: 48 celdas (24 horas × laboral/fin de semana), con el feriado en la celda de fin de semana.
+- `w(clima)` es un ajuste lineal sobre 7 variables climáticas (temperatura, humedad, nubosidad, radiación, lluvia, presión, viento).
+
+Se ajusta con Ridge y se evalúa con **validación cruzada por día** (GroupKFold, 5 folds): el índice de un día nunca se calcula con ese mismo día.
+
+| Variable | r (CV) | R² (CV) |
+|---|---:|---:|
+| **Índice completo (hora + tipo + clima)** | **0,927** | **0,858** |
+| Hora × tipo de día, sin clima | 0,929 | 0,860 |
+| Solo clima | 0,501 | 0,247 |
+| Índice completo, en muestra | 0,938 | 0,878 |
+
+**Lectura.**
+
+- Una sola variable describe el **86 % de la varianza** de la potencia horaria. Es el número que resume el comportamiento del bloque.
+- El clima **no agrega**: ΔR² = −0,002. Se mantiene dentro del índice porque forma parte de la descripción, no porque mejore la predicción.
+- "Solo clima" llega a 0,50 porque el clima acompaña la actividad del día; describe, no explica.
+- El índice **sin** la regla de feriado (feriado tratado como laboral) baja a r = 0,892 (R² = 0,795). Codificar bien el feriado sube la correlación de 0,89 a 0,93.
+
+Figura: `reports/figures/07_indice_consumo.png` (dispersión índice vs. real y una semana con el feriado 16-11).
+
+## 4. Horizonte máximo: 24 h
 
 `forecast_day(historia, bundle)` devuelve **exactamente 24 valores** (`h = 1..24`), pronosticados de forma **directa**, sin recursión. No hay horizonte mayor: el modelo semanal se eliminó del proyecto. El máximo del sistema es 24 h.
 
 ---
 
-## 4. Benchmark: híbrido, Random Forest y XGBoost
+## 5. Benchmark: híbrido, Random Forest y XGBoost
 
 ### 4.1 Modelos
 
@@ -141,7 +162,7 @@ Todos reciben `feriado` como feature explícita. El híbrido y los residuales he
 
 ---
 
-## 5. Interpretabilidad
+## 6. Interpretabilidad
 
 ### 5.1 Importancia por permutación (fold 5)
 
@@ -185,7 +206,7 @@ La figura está en `reports/figures/06_interpretabilidad.png`.
 
 ---
 
-## 6. Límites
+## 7. Límites
 
 - 25 días completos, **un** feriado y 5 folds. Las diferencias menores a 0,01 kW no son significativas.
 - El clima viene de un reanálisis en grilla, no de una estación en el campus. Puede haber error de representación local.
@@ -194,7 +215,7 @@ La figura está en `reports/figures/06_interpretabilidad.png`.
 
 ---
 
-## 7. Archivos
+## 8. Archivos
 
 | Archivo | Qué es |
 |---|---|
