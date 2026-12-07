@@ -1,0 +1,30 @@
+﻿Proyecci├│n 2027 (escenario con el nivel de 2026; no es validaci├│n)
+     fecha       dia                    festivo  E_hat  lower  upper  normal_comparable  ahorro_vs_normal  riesgo_alto
+2027-01-01   viernes                  A├▒o Nuevo  131.7  126.0  138.8              167.8              36.1        False
+2027-01-11     lunes                Reyes Magos  131.7  126.0  138.8              167.8              36.1        False
+2027-03-22     lunes            D├¡a de San Jos├®  131.7  126.0  138.8              167.8              36.1        False
+2027-03-25    jueves               Jueves Santo  131.7  126.0  138.8              167.8              36.1        False
+2027-03-26   viernes              Viernes Santo  131.7  126.0  138.8              167.8              36.1        False
+2027-05-01    s├íbado            D├¡a del Trabajo  131.7  126.0  138.8              134.4               2.7        False
+2027-05-10     lunes         Ascensi├│n de Jes├║s  131.7  126.0  138.8              167.8              36.1        False
+2027-05-31     lunes             Corpus Christi  131.7  126.0  138.8              167.8              36.1        False
+2027-06-07     lunes   Sagrado Coraz├│n de Jes├║s  131.7  126.0  138.8              167.8              36.1        False
+2027-07-05     lunes      San Pedro y San Pablo  131.7  126.0  138.8              167.8              36.1        False
+2027-07-12     lunes     Virgen de Chiquinquir├í  131.7  126.0  138.8              167.8              36.1        False
+2027-07-20    martes    D├¡a de la Independencia  131.7  126.0  138.8              167.8              36.1        False
+2027-08-07    s├íbado          Batalla de Boyac├í  131.7  126.0  138.8              134.4               2.7        False
+2027-08-16     lunes      Asunci├│n de la Virgen  131.7  126.0  138.8              167.8              36.1        False
+2027-10-18     lunes             D├¡a de la Raza  131.7  126.0  138.8              167.8              36.1        False
+2027-11-01     lunes           Todos los Santos  131.7  126.0  138.8              167.8              36.1        False
+2027-11-15     lunes Independencia de Cartagena  131.7  126.0  138.8              167.8              36.1        False
+2027-12-08 mi├®rcoles      Inmaculada Concepci├│n  131.7  126.0  138.8              167.8              36.1        False
+2027-12-25    s├íbado                    Navidad  131.7  126.0  138.8              134.4               2.7        False
+
+Feriados 2027: 19
+  En d├¡a laboral: 16
+  Ahorro medio vs d├¡a laboral: 36.1 kWh/d├¡a
+  Ahorro total vs d├¡as laborales: 578 kWh
+  Energ├¡a proyectada por feriado: 131.7 kWh/d├¡a
+  D├¡as con riesgo alto: 0
+
+Guardado en C:\Users\Sebastian Tovar\Documents\Ing.Electronica\VIII\TAM\repo\Proyecto\potencia_activa\reports\tables\01_feriados_2027.csv

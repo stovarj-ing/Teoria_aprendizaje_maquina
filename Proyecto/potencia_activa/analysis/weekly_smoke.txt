@@ -1,0 +1,24 @@
+﻿D├¡as: 47 | v├ílidos: 20 | completos: 17
+     fecha    tipo  energia_kwh   pico_kw  horas_validas
+2026-10-29     jue   167.408198 10.006509             24
+2026-10-30     vie   162.366450  9.866323             24
+2026-10-31     sab   127.932291  6.653141             23
+2026-11-07     sab   136.356410  6.666886             24
+2026-11-08     dom   127.813968  5.522921             24
+2026-11-14     sab   133.774312  6.542799             24
+2026-11-15     dom   129.671414  5.760823             24
+2026-11-16 feriado   131.271727  5.822254             24
+2026-11-17     mar   161.362039 10.889932             21
+2026-11-21     sab   135.967702  6.241778             24
+
+Bundle guardado: {'train_end': '2026-11-21', 'n_days': 17, 'n_rows': 46, 'resid_std': 5.310684338657407}
+
+Dry run 16-11: {'train_end': '2026-11-15', 'n_days': 15, 'n_rows': 41, 'resid_std': 5.6755255674421115}
+    origen      fecha  k    tipo tipo_modelo       clim      E_hat      lower      upper     umbral  toca_umbral  p_excede     alerta                                       sugerencia
+2026-11-15 2026-11-16  1 feriado     feriado 131.252293 131.252293 124.793900 137.793794 136.865504         True  0.161327 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-17  2     mar     laboral 168.251720 168.251720 161.793327 174.793221 178.562449        False  0.079647 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-18  3     mie     laboral 168.251720 168.251720 161.793327 174.793221 178.562449        False  0.079647 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-19  4     jue     laboral 168.251720 168.251720 161.793327 174.793221 178.562449        False  0.079647 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-20  5     vie     laboral 168.251720 168.251720 161.793327 174.793221 178.562449        False  0.079647 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-21  6     sab         sab 133.804772 133.774312 127.315919 140.315813 136.865504         True  0.234348 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-22  7     dom         dom 129.210310 129.671414 123.213020 136.212914 129.896865         True  0.476322       info Monitorear; el pron├│stico est├í cerca del umbral.

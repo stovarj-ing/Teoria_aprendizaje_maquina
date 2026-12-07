@@ -1,0 +1,8 @@
+﻿     fecha  old_kwh  old_S_kvah  old_PF  new_kwh  new_S_kvah  new_PF  ratio_kwh  dif_%
+2026-11-21    254.0      256.56    0.99   262.57      265.11    0.99       1.03   3.27
+
+1-min corregido: C:\Users\Sebastian Tovar\Documents\Ing.Electronica\VIII\TAM\repo\Proyecto\potencia_activa\data\processed\medidor200_1min_corregido.csv
+Horario corregido: C:\Users\Sebastian Tovar\Documents\Ing.Electronica\VIII\TAM\repo\Proyecto\potencia_activa\data\processed\potencia_horaria_corregida.csv
+Diario corregido: C:\Users\Sebastian Tovar\Documents\Ing.Electronica\VIII\TAM\repo\Proyecto\potencia_activa\reports\tables\01_diario_corregido.csv
+
+Horas corregidas: 814 | d├¡as v├ílidos: 28

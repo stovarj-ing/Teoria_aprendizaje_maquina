@@ -1,0 +1,6 @@
+﻿Fecha objetivo: 2026-12-08
+Entrenamiento hasta: 2026-12-07
+├Ültimo dato disponible: 2026-11-21
+
+ERROR: no hay datos hasta la fecha de entrenamiento.
+Actualiz├í la serie horaria y volv├® a correr el script.

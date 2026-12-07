@@ -1,0 +1,20 @@
+﻿Fecha objetivo: 2026-11-16
+Entrenamiento hasta: 2026-11-15
+├Ültimo dato disponible: 2026-11-21
+
+Pron├│stico de 7 d├¡as (origen 2026-11-15):
+    origen      fecha  k    tipo tipo_modelo       clim      E_hat      lower      upper     umbral  toca_umbral  p_excede     alerta                                       sugerencia
+2026-11-15 2026-11-16  1 feriado     feriado 131.252293 131.252293 124.793900 137.793794 136.865504         True  0.161327 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-17  2     mar     laboral 168.251720 168.251720 161.793327 174.793221 178.562449        False  0.079647 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-18  3     mie     laboral 168.251720 168.251720 161.793327 174.793221 178.562449        False  0.079647 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-19  4     jue     laboral 168.251720 168.251720 161.793327 174.793221 178.562449        False  0.079647 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-20  5     vie     laboral 168.251720 168.251720 161.793327 174.793221 178.562449        False  0.079647 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-21  6     sab         sab 133.804772 133.774312 127.315919 140.315813 136.865504         True  0.234348 sin_alerta                                      Sin acci├│n.
+2026-11-15 2026-11-22  7     dom         dom 129.210310 129.671414 123.213020 136.212914 129.896865         True  0.476322       info Monitorear; el pron├│stico est├í cerca del umbral.
+
+Guardado en C:\Users\Sebastian Tovar\Documents\Ing.Electronica\VIII\TAM\repo\Proyecto\potencia_activa\reports\tables\01_prospectivo_2026-11-16.csv
+
+Evaluaci├│n:
+     fecha tipo_modelo  real_kwh  pred_kwh  error_kwh  ape_%   lower   upper  cubre_80  umbral  p_excede     alerta  sugerencia
+2026-11-16     feriado   131.272   131.252     -0.019  0.015 124.794 137.794      True 136.866     0.161 sin_alerta Sin acci├│n.
+Guardado en C:\Users\Sebastian Tovar\Documents\Ing.Electronica\VIII\TAM\repo\Proyecto\potencia_activa\reports\tables\01_prospectivo_2026-11-16_evaluacion.csv

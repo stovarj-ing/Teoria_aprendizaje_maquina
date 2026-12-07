@@ -1,0 +1,60 @@
+﻿D├¡as totales: 56 | v├ílidos: 28 | completos: 25
+     fecha tipo_modelo  energia_kwh
+2026-11-14         sab   262.507338
+2026-11-15         dom   262.966422
+2026-11-16     feriado   262.907015
+2026-11-21         sab   262.853836
+2026-11-22         dom   263.285676
+2026-11-23     laboral   282.683748
+2026-11-24     laboral   271.784355
+2026-11-25     laboral   277.030173
+2026-11-26     laboral   282.799250
+2026-11-27     laboral   278.667364
+2026-11-28         sab   264.416690
+2026-11-29         dom   263.329845
+
+Backtest semanal (climatolog├¡a pura):
+n                  84.000
+MAE                 3.408
+RMSE                4.867
+MAPE                1.230
+cobertura80         0.821
+MAE_clim            3.408
+skill_clim          0.000
+MAE_naive           2.611
+MAE_model_naive     1.706
+skill_naive         0.347
+
+Proyecci├│n 2027 (corregida):
+     fecha       dia                    festivo  E_hat  normal_comparable  ahorro_vs_normal
+2027-01-01   viernes                  A├▒o Nuevo  263.1              282.4              19.3
+2027-01-11     lunes                Reyes Magos  263.1              282.4              19.3
+2027-03-22     lunes            D├¡a de San Jos├®  263.1              282.4              19.3
+2027-03-25    jueves               Jueves Santo  263.1              282.4              19.3
+2027-03-26   viernes              Viernes Santo  263.1              282.4              19.3
+2027-05-01    s├íbado            D├¡a del Trabajo  263.1              263.6               0.4
+2027-05-10     lunes         Ascensi├│n de Jes├║s  263.1              282.4              19.3
+2027-05-31     lunes             Corpus Christi  263.1              282.4              19.3
+2027-06-07     lunes   Sagrado Coraz├│n de Jes├║s  263.1              282.4              19.3
+2027-07-05     lunes      San Pedro y San Pablo  263.1              282.4              19.3
+2027-07-12     lunes     Virgen de Chiquinquir├í  263.1              282.4              19.3
+2027-07-20    martes    D├¡a de la Independencia  263.1              282.4              19.3
+2027-08-07    s├íbado          Batalla de Boyac├í  263.1              263.6               0.4
+2027-08-16     lunes      Asunci├│n de la Virgen  263.1              282.4              19.3
+2027-10-18     lunes             D├¡a de la Raza  263.1              282.4              19.3
+2027-11-01     lunes           Todos los Santos  263.1              282.4              19.3
+2027-11-15     lunes Independencia de Cartagena  263.1              282.4              19.3
+2027-12-08 mi├®rcoles      Inmaculada Concepci├│n  263.1              282.4              19.3
+2027-12-25    s├íbado                    Navidad  263.1              263.6               0.4
+
+Feriados 2027: 19 | en laboral: 16 | ahorro medio 19.3 kWh/d├¡a | total 308 kWh
+
+├Ültimo pron├│stico (origen 2026-11-29 ):
+     fecha tipo_modelo  E_hat  lower  upper     alerta
+2026-11-30     laboral  282.4  277.4  289.0 sin_alerta
+2026-12-01     laboral  282.4  277.4  289.0 sin_alerta
+2026-12-02     laboral  282.4  277.4  289.0 sin_alerta
+2026-12-03     laboral  282.4  277.4  289.0 sin_alerta
+2026-12-04     laboral  282.4  277.4  289.0 sin_alerta
+2026-12-05         sab  263.6  258.5  270.2 sin_alerta
+2026-12-06         dom  262.9  257.9  269.5       info

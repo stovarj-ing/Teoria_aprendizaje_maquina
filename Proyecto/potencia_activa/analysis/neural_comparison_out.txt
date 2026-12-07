@@ -1,0 +1,120 @@
+﻿python : C:\Users\Sebastian 
+Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: UserWarning: X does 
+not have valid feature names, but StandardScaler was fitted with feature names
+En línea: 1 Carácter: 32
++ ... IOENCODING='utf-8'; python analysis\neural_comparison.py 2>&1 | Out-F ...
++                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Users\Sebast...h feature names:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+C:\Users\Sebastian Tovar\AppData\Local\Programs\Python\Python312\Lib\site-packages\sklearn\utils\validation.py:2827: 
+UserWarning: X does not have valid feature names, but StandardScaler was fitted with feature names
+  warnings.warn(
+fold 1 listo
+fold 2 listo
+fold 3 listo
+fold 4 listo
+fold 5 listo
+
+MAE test por fold:
+modelo  hibrido_gbm  mlp_residuo  mlp_y
+fold                                   
+1             0.392        0.383  0.804
+2             0.274        0.276  0.258
+3             0.220        0.250  0.208
+4             0.259        0.230  0.239
+5             0.643        0.634  0.660
+
+Resumen:
+             MAE_test_mediana  MAE_test_media  RMSE_test_mediana  gap_mediano
+modelo                                                                       
+mlp_y                   0.258           0.434              0.404        0.212
+hibrido_gbm             0.274           0.358              0.454        0.229
+mlp_residuo             0.276           0.354              0.412        0.266
+
+Guardado en C:\Users\Sebastian Tovar\Documents\Ing.Electronica\VIII\TAM\repo\Proyecto\potencia_activa\reports\tables\01_comparacion_redes.csv
