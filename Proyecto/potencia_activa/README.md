@@ -308,6 +308,7 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `analysis/consumption_index.py` | Índice de consumo esperado (hora + tipo + clima) |
 | `reports/tables/01_indice_consumo.csv` | Índice, potencia observada y componentes |
 | `reports/figures/07_indice_consumo.png` | Dispersión índice vs. real y una semana |
+| `alerts.py` | Avisos del día y envío por Telegram |
 | `reports/tables/01_feriado_efecto.csv` | Energía media por tipo de día |
 | `reports/figures/06_interpretabilidad.png` | Importancia por permutación |
 | `dashboard.py` | Dashboard Streamlit: curvas, validación y modelo |
@@ -417,3 +418,50 @@ Los modelos **directos** ganan la mediana y el holdout pero se derrumban en el f
 python analysis\exogenous_weather.py
 python analysis\model_benchmark.py
 ```
+
+## 14. Bot de Telegram
+
+`alerts.py` arma el mensaje del día y lo envía por Telegram. No necesita servidor: es un comando que se puede programar.
+
+**Qué envía**
+
+- Pronóstico del día: energía esperada, pico y hora del pico.
+- Referencia del tipo de día: P90 y máximo histórico de energía y pico.
+- Aviso si el pronóstico supera el máximo histórico del tipo (+2 % en energía, +5 % en pico).
+- Desvío observado si el día ya tiene dato real (±5 %).
+- Feriado: nombre y sugerencia de revisar equipos encendidos.
+- Aviso si la serie está vieja o no llega a la medianoche anterior.
+
+**Configuración**
+
+1. Crear el bot con `@BotFather` y guardar el token.
+2. Escribirle algo al bot desde tu cuenta (o agregarlo a un grupo).
+3. Averiguar el `chat_id`:
+
+```powershell
+$env:TELEGRAM_BOT_TOKEN = "123456:ABC..."
+python alerts.py --whoami
+```
+
+4. Dejar las variables de entorno:
+
+```powershell
+setx TELEGRAM_BOT_TOKEN "123456:ABC..."
+setx TELEGRAM_CHAT_ID "123456789"
+```
+
+**Uso**
+
+```powershell
+python alerts.py --dry-run              # imprime, no envía
+python alerts.py                        # envía el pronóstico de mañana
+python alerts.py --date 2026-12-08      # una fecha puntual
+```
+
+**Programarlo.** Windows Task Scheduler, todos los días a las 07:00:
+
+```powershell
+schtasks /Create /SC DAILY /TN "PotenciaBot" /TR "python C:\ruta\alerts.py" /ST 07:00
+```
+
+**Seguridad.** El token va en variables de entorno, nunca en el repo. El script no lo imprime.
