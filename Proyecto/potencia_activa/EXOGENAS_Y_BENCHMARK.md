@@ -41,7 +41,7 @@ y se correlaciona `r` con `w'`.
 | `shortwave_radiation` | 0,537 | −0,062 | 0,078 |
 | `wind_speed_10m` | 0,454 | −0,061 | 0,081 |
 
-**Lectura.** La correlación cruda de 0,45 desaparece al quitar la hora del día: queda en **0,10–0,12**, y con el signo invertido (más temperatura, algo menos de consumo). Es un efecto de segundo orden, no un driver. La variable más correlacionada en crudo (`shortwave_radiation`, 0,54) es justamente la que más se explica por la hora.
+**Lectura.** La correlación cruda de 0,45 desaparece al quitar la hora del día: queda en **0,10–0,12**, y con el signo invertido (más temperatura, algo menos de consumo). Es un efecto de segundo orden, no un driver. La variable más correlacionada en crudo es la **radiación difusa (0,57)**, que sin ciclo diario queda en **0,01**: no aporta nada.
 
 ### 1.3 Energía diaria
 

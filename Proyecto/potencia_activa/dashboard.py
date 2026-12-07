@@ -30,6 +30,38 @@ TZ = "America/Bogota"
 HOURLY = ROOT / "data" / "processed" / "potencia_horaria_corregida.csv"
 BUNDLE = ROOT / "models" / "pronostico_24h_corregido.joblib"
 BACKTEST = ROOT / "reports" / "tables" / "01_backtest_diario_24h.csv"
+CLIMA_CORR = ROOT / "reports" / "tables" / "01_clima_correlaciones_horarias.csv"
+CLIMA_MODELO = ROOT / "reports" / "tables" / "01_clima_modelo.csv"
+FERIADO_EFECTO = ROOT / "reports" / "tables" / "01_feriado_efecto.csv"
+BENCHMARK = ROOT / "reports" / "tables" / "01_benchmark_modelos.csv"
+IMPORTANCIA_FIG = ROOT / "reports" / "figures" / "06_interpretabilidad.png"
+
+NOMBRES_CLIMA = {
+    "apparent_temperature": "Temp. aparente",
+    "soil_temperature_0_to_7cm": "Temp. suelo (0-7 cm)",
+    "dew_point_2m": "Punto de rocío",
+    "cloud_cover_mid": "Nubosidad media",
+    "temperature_2m": "Temperatura",
+    "soil_moisture_0_to_7cm": "Humedad suelo (0-7 cm)",
+    "cloud_cover_high": "Nubosidad alta",
+    "sunshine_duration": "Horas de sol",
+    "shortwave_radiation": "Radiación solar",
+    "wind_speed_10m": "Viento",
+    "wind_gusts_10m": "Ráfagas",
+    "relative_humidity_2m": "Humedad relativa",
+    "pressure_msl": "Presión",
+    "precipitation": "Lluvia",
+    "cloud_cover": "Nubosidad total",
+    "cloud_cover_low": "Nubosidad baja",
+    "direct_radiation": "Radiación directa",
+    "diffuse_radiation": "Radiación difusa",
+    "direct_normal_irradiance": "Radiación normal directa",
+    "surface_pressure": "Presión superficial",
+    "wind_direction_10m": "Dirección del viento",
+    "et0_fao_evapotranspiration": "Evapotranspiración",
+    "vapour_pressure_deficit": "Déficit de presión de vapor",
+    "boundary_layer_height": "Altura capa límite",
+}
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
@@ -239,6 +271,50 @@ def fig_scatter(df: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def fig_clima(corr: pd.DataFrame) -> go.Figure:
+    top_raw = corr.reindex(corr["r_cruda"].abs().sort_values(ascending=False).index).head(8)
+    top_res = corr.nlargest(8, "abs_r_residuo")
+    d = (pd.concat([top_raw, top_res])
+         .drop_duplicates("variable")
+         .sort_values("r_cruda"))
+    d["nombre"] = d["variable"].map(NOMBRES_CLIMA).fillna(d["variable"])
+    fig = go.Figure()
+    for _, r in d.iterrows():
+        fig.add_trace(go.Scatter(
+            x=[r["r_cruda"], r["r_residuo"]], y=[r["nombre"], r["nombre"]],
+            mode="lines", line=dict(color="#cbd5e1", width=2),
+            showlegend=False, hoverinfo="skip"))
+    fig.add_trace(go.Scatter(
+        x=d["r_cruda"], y=d["nombre"], mode="markers", name="Cruda",
+        marker=dict(color="#94a3b8", size=10),
+        hovertemplate="%{y}<br>cruda %{x:.2f}<extra></extra>"))
+    fig.add_trace(go.Scatter(
+        x=d["r_residuo"], y=d["nombre"], mode="markers", name="Sin ciclo diario",
+        marker=dict(color=C_FC, size=10),
+        hovertemplate="%{y}<br>sin ciclo %{x:.2f}<extra></extra>"))
+    fig.add_vline(x=0, line_color="#64748b", line_width=1)
+    fig = layout(fig, "Correlación con la potencia horaria", height=520)
+    fig.update_layout(hovermode="closest")
+    fig.update_yaxes(title_text=None)
+    fig.update_xaxes(range=[-0.2, 0.62], zeroline=False, title_text="Correlación (r)")
+    return fig
+
+
+def fig_feriado(fer: pd.DataFrame) -> go.Figure:
+    orden = ["laboral", "fin de semana", "feriado"]
+    d = fer.set_index("tipo").reindex([t for t in orden if t in set(fer["tipo"])])
+    etiquetas = [f"{str(t).capitalize()} ({int(n)})" for t, n in zip(d.index, d["count"])]
+    colores = {"laboral": C_FC, "fin de semana": C_CLIM, "feriado": C_HOL}
+    fig = go.Figure(go.Bar(
+        x=etiquetas, y=d["mean"],
+        marker=dict(color=[colores.get(t, C_FC) for t in d.index], cornerradius=4),
+        text=[f"{v:.1f}" for v in d["mean"]], textposition="outside",
+        hovertemplate="%{x}<br>%{y:.1f} kWh<extra></extra>"))
+    fig = layout(fig, "Energía media diaria (kWh)", height=440)
+    fig.update_yaxes(rangemode="tozero", title_text=None)
+    return fig
+
+
 def tabla_24h(fc: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame({
         "Hora": fc["target"].dt.strftime("%H:%M"),
@@ -355,8 +431,8 @@ with st.sidebar:
         )
 
 # ---------------------------------------------------------------- Pestañas
-tab_24, tab_val, tab_modelo = st.tabs(
-    ["Pronóstico 24 h", "Validación", "Modelo"]
+tab_24, tab_val, tab_analisis, tab_modelo = st.tabs(
+    ["Pronóstico 24 h", "Validación", "Análisis", "Modelo"]
 )
 
 # ================================================================ 24 h
@@ -508,6 +584,104 @@ with tab_val:
             f"({ape.loc[err.abs().idxmax()]:.2f} %). Cada punto se pronostica solo con "
             "información anterior: no hay fuga temporal."
         )
+
+# ================================================================ Análisis
+with tab_analisis:
+    st.subheader("Variables exógenas: qué mueve el consumo")
+    st.caption(
+        "Clima del campus (Open-Meteo, La Nubia) y feriados, medidos sobre la serie corregida. "
+        "La columna «sin ciclo diario» le quita la hora del día a ambas series."
+    )
+
+    faltan = [p.name for p in (CLIMA_CORR, FERIADO_EFECTO, CLIMA_MODELO) if not p.exists()]
+    if faltan:
+        st.warning(
+            "Faltan tablas de análisis: " + ", ".join(faltan) + ". "
+            "Corré `python analysis/exogenous_weather.py`."
+        )
+    else:
+        corr = pd.read_csv(CLIMA_CORR)
+        fer = pd.read_csv(FERIADO_EFECTO)
+        cm = pd.read_csv(CLIMA_MODELO)
+
+        fila_max = corr.loc[corr["r_cruda"].abs().idxmax()]
+        crudo = float(fila_max["r_cruda"])
+        ajustado = float(fila_max["r_residuo"])
+        nombre_max = NOMBRES_CLIMA.get(fila_max["variable"], fila_max["variable"])
+        fila_fer = fer[fer["tipo"] == "feriado"].iloc[0]
+        piv = cm.pivot(index="fold", columns="conjunto", values="MAE_hibrido")
+        d_clima = float(piv["con_clima"].median() - piv["sin_clima"].median())
+
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric(
+            "r cruda", f"{crudo:.2f}",
+            help=f"{nombre_max}: correlación cruda con la potencia horaria.",
+        )
+        c2.metric(
+            "r sin ciclo", f"{ajustado:.2f}",
+            delta=f"{ajustado - crudo:+.2f}", delta_color="off",
+            help=f"{nombre_max}, después de quitar la hora del día. Es la misma variable.",
+        )
+        c3.metric(
+            "Feriado", f"{fila_fer['dif_vs_laboral']:+.1f} kWh",
+            delta=f"{fila_fer['dif_%']:+.1f} %", delta_color="off",
+            help="Diferencia de energía media diaria contra un día laboral.",
+        )
+        c4.metric(
+            "Clima en MAE", f"{d_clima:+.3f} kW",
+            help="Mediana de 5 folds del híbrido: con clima menos sin clima. Positivo = empeora.",
+        )
+
+        left, right = st.columns([1.35, 1])
+        with left:
+            st.markdown("**Correlación con el consumo horario**")
+            st.plotly_chart(fig_clima(corr), theme=None)
+            st.caption("Cada línea une la correlación cruda con la que queda al quitar el ciclo diario.")
+        with right:
+            st.markdown("**Energía media por tipo de día**")
+            st.plotly_chart(fig_feriado(fer), theme=None)
+            st.caption("El feriado es indistinguible de un fin de semana.")
+
+        st.markdown(
+            f"- La variable más correlacionada en crudo es **{nombre_max}**: **{crudo:.2f}**. "
+            f"Al quitarle la hora del día queda en **{ajustado:.2f}**: era el ciclo compartido.\n"
+            f"- Agregar clima **empeora** el MAE del híbrido en **{d_clima:+.3f} kW**.\n"
+            f"- El feriado vale **{fila_fer['dif_vs_laboral']:+.1f} kWh/día ({fila_fer['dif_%']:+.1f} %)**, "
+            "mucho más que cualquier variable climática."
+        )
+
+        st.divider()
+        st.subheader("Comparación de modelos")
+        if not BENCHMARK.exists():
+            st.info("Corré `python analysis/model_benchmark.py` para generar la comparación.")
+        else:
+            b = pd.read_csv(BENCHMARK)
+            bpiv = b.pivot(index="fold", columns="modelo", values="MAE")
+            resumen = pd.DataFrame({
+                "MAE mediana": bpiv.median(),
+                "MAE media": bpiv.mean(),
+                "Holdout (fold 5)": bpiv.loc[5],
+            }).sort_values("MAE media")
+            st.dataframe(
+                resumen.round(3), height=310,
+                column_config={
+                    "MAE mediana": st.column_config.NumberColumn(format="%.3f"),
+                    "MAE media": st.column_config.NumberColumn(format="%.3f"),
+                    "Holdout (fold 5)": st.column_config.NumberColumn(format="%.3f"),
+                },
+            )
+            st.caption(
+                "Los modelos directos ganan mediana y holdout pero se derrumban en el fold del feriado "
+                "(0,365–0,393 kW vs 0,121–0,142 de los residuales). Las tres mejores alternativas están "
+                "dentro de 0,006 kW."
+            )
+            if IMPORTANCIA_FIG.exists():
+                st.markdown("**Qué usa cada modelo (importancia por permutación, fold 5)**")
+                st.image(str(IMPORTANCIA_FIG), width="stretch")
+                st.caption(
+                    "Los directos se apoyan en la hora y el día de la semana; el híbrido, en el nivel reciente. "
+                    "Ninguna variable climática aparece."
+                )
 
 # ================================================================ Modelo
 with tab_modelo:
