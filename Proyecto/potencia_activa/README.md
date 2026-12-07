@@ -12,6 +12,8 @@
 
 **Flujo completo del proyecto:** [`DIAGRAMA_PROYECTO.md`](DIAGRAMA_PROYECTO.md).
 
+**Dashboard interactivo:** [`dashboard.py`](dashboard.py) — curvas de pronóstico, semana con alarmas, validación y proyección 2027. Ver [sección 12](#12-dashboard-interactivo-streamlit).
+
 ---
 
 ## 1. Qué se hizo
@@ -356,6 +358,9 @@ La proyección es un **escenario**, no una validación: usa el nivel de 2026 y e
 | `analysis/forecast_holiday_dec8.py` | Predicción 24 h y diaria del feriado 8-12 |
 | `reports/tables/01_feriado_8dic.csv` | Proyección diaria del feriado 8-12 (2026/2027) |
 | `reports/tables/01_feriado_8dic_24h.csv` | Perfil horario de 24 h del feriado 8-12 |
+| `dashboard.py` | Dashboard Streamlit: curvas, semana, validación y proyección 2027 |
+| `requirements.txt` | Dependencias para correr el dashboard |
+| `.streamlit/config.toml` | Tema y configuración del dashboard |
 
 ## 10. Cómo correr
 
@@ -382,6 +387,13 @@ python analysis\draw_project_flow.py
 # python analysis\prospective_test.py --date 2026-12-08 --train-end 2026-12-07
 ```
 
+Para la interfaz:
+
+```powershell
+pip install -r requirements.txt
+streamlit run dashboard.py
+```
+
 O abrir `01_forecast_potencia.ipynb` en Jupyter. El notebook ya está ejecutado con salidas.
 
 ## 11. Comparación con perceptrones (MLP)
@@ -402,3 +414,29 @@ La MLP directa gana en mediana pero es inestable: en el fold 1 sube a **0,804 kW
 python analysis\neural_comparison.py
 python analysis\plot_neural_comparison.py
 ```
+
+## 12. Dashboard interactivo (Streamlit)
+
+`dashboard.py` es la interfaz para el usuario final. Levanta un servidor local, lee la serie corregida y el bundle `models/pronostico_24h_corregido.joblib`, y muestra cinco vistas:
+
+| Pestaña | Qué muestra |
+|---|---|
+| **Pronóstico 24 h** | Curva horaria del día elegido: histórico reciente, pronóstico, climatología y banda del 80 %. Métricas de energía, pico y hora del pico, y el real observado cuando existe. |
+| **Semana** | 7 días de energía diaria con intervalo, umbral por tipo de día, probabilidad de excederlo, alerta y recomendación. |
+| **Validación** | Backtest rolling de 24 días: real vs pronóstico, error diario y dispersión. |
+| **Feriados 2027** | Proyección de los 19 feriados y ahorro frente a un día comparable normal. |
+| **Modelo** | Ecuaciones, regla de feriado, métricas de referencia y límites. |
+
+```powershell
+pip install -r requirements.txt
+streamlit run dashboard.py
+```
+
+La fecha del panel lateral manda en la pestaña de 24 h. Si la fecha es un feriado, se aplica la regla del modelo (`residuo = 0`, perfil de fin de semana) y el panel lo indica. Si la fecha es posterior al último dato, la app avisa que el pronóstico es un escenario y no una validación.
+
+Decisiones de la interfaz:
+
+- **Unidades explícitas.** Las curvas están en kW; la energía diaria y semanal en kWh.
+- **Banda honesta.** El ancho de la banda sale del error horario rolling fuera de muestra, no del ajuste in-sample.
+- **Sin fuga temporal.** El backtest de la pestaña de validación pronostica cada día solo con historia anterior.
+- **Trazabilidad.** Cada vista permite descargar su tabla en CSV y el pie muestra el último dato usado.
