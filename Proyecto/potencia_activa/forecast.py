@@ -3,6 +3,8 @@
 import numpy as np
 import pandas as pd
 
+from calendar_co import is_holiday
+
 
 def _get(series: pd.Series, ts, default):
     try:
@@ -17,6 +19,7 @@ def forecast_day(history: pd.Series, bundle: dict) -> pd.DataFrame:
 
     `history`: serie horaria de potencia (kW), índice datetime local. Puede tener huecos.
     `bundle`: dict con `features`, `clim` (Series multiíndice), `fallback`, `gbm_res`.
+    `gbm_res` puede ser None: en ese caso el pronóstico es la climatología pura.
     """
     history = history.sort_index()
     history = history[~history.index.duplicated()]
@@ -47,31 +50,62 @@ def forecast_day(history: pd.Series, bundle: dict) -> pd.DataFrame:
         prev_week = _get(full, target - pd.Timedelta(hours=168), prev_day)
         a1 = 2 * np.pi * target.hour / 24
         ad = 2 * np.pi * target.dayofweek / 7
+        feriado = is_holiday(target.date())
+        weekend = int(target.dayofweek >= 5 or feriado)
         rows.append({
             "horizon": k, "P_origin": p0, "lag1": lag1, "lag24": lag24, "lag168": lag168,
             "roll3": roll3, "roll6": roll6, "roll24": roll24, "std24": std24,
             "prev_day": prev_day, "prev_week": prev_week,
             "target_hour": target.hour, "target_dow": target.dayofweek,
-            "target_weekend": int(target.dayofweek >= 5),
+            "target_weekend": weekend,
             "origin_hour": origin.hour, "origin_dow": origin.dayofweek,
             "hour_sin1": np.sin(a1), "hour_cos1": np.cos(a1),
             "hour_sin2": np.sin(2 * a1), "hour_cos2": np.cos(2 * a1),
             "hour_sin3": np.sin(3 * a1), "hour_cos3": np.cos(3 * a1),
             "dow_sin": np.sin(ad), "dow_cos": np.cos(ad),
+            "feriado": feriado,
         })
 
     X = pd.DataFrame(rows)
     clim = np.array([bundle["clim"].get((h, w), bundle["fallback"])
                      for h, w in zip(X.target_hour, X.target_weekend)])
-    resid = bundle["gbm_res"].predict(X[bundle["features"]])
+    model = bundle.get("gbm_res")
+    resid = model.predict(X[bundle["features"]]) if model is not None else np.zeros(len(X))
+    # En feriado no se usa el residuo: el perfil de fin de semana es el prior.
+    resid = np.where(X["feriado"].values, 0.0, resid)
     out = pd.DataFrame({
         "target": [origin + pd.Timedelta(hours=k) for k in range(1, 25)],
         "P_hat": clim + resid,
         "P_clim": clim,
         "resid_hat": resid,
+        "feriado": X["feriado"].values,
     })
     out["hora"] = out["target"].dt.strftime("%H:%M")
     return out
+
+
+def forecast_holiday(date, bundle: dict) -> pd.DataFrame:
+    """24 h de un feriado: perfil de fin de semana, sin residuo.
+
+    Es el prior de feriado: si el día es festivo, el edificio no tiene
+    ocupación laboral; se usa la celda de fin de semana de la climatología.
+    """
+    d = pd.Timestamp(date)
+    if d.tzinfo is None:
+        d = d.tz_localize("America/Bogota")
+    rows = []
+    for h in range(24):
+        target = d + pd.Timedelta(hours=h)
+        clim = float(bundle["clim"].get((h, 1), bundle["fallback"]))
+        rows.append({
+            "target": target,
+            "P_hat": clim,
+            "P_clim": clim,
+            "resid_hat": 0.0,
+            "hora": target.strftime("%H:%M"),
+            "feriado": True,
+        })
+    return pd.DataFrame(rows)
 
 
 def summary_forecast(fc: pd.DataFrame) -> dict:
@@ -88,10 +122,10 @@ if __name__ == "__main__":
     from pathlib import Path
 
     root = Path(__file__).resolve().parent
-    h = pd.read_csv(root / "data" / "processed" / "potencia_horaria.csv", index_col=0)
+    h = pd.read_csv(root / "data" / "processed" / "potencia_horaria_corregida.csv", index_col=0)
     h.index = pd.to_datetime(h.index, utc=True).tz_convert("America/Bogota")
-    bundle = joblib.load(root / "models" / "pronostico_24h.joblib")
+    bundle = joblib.load(root / "models" / "pronostico_24h_corregido.joblib")
     hist = h["P"].dropna()
     fc = forecast_day(hist, bundle)
-    print(fc.round(3).to_string(index=False))
+    print(fc.round({"P_hat": 3, "P_clim": 3, "resid_hat": 3}).to_string(index=False))
     print(summary_forecast(fc))
