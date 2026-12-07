@@ -471,14 +471,16 @@ schtasks /Create /SC DAILY /TN "PotenciaBot" /TR "python C:\ruta\alerts.py" /ST 
 
 ## 15. Serie completada con datos simulados
 
-El hueco entre el 30-11 y el 9-12 está relleno con **datos simulados por remuestreo**, no con el modelo. `analysis/simulate_gap.py` copia un día real del mismo tipo y le suma un desfase diario muestreado de los errores del backtest.
+El hueco entre el 30-11 y el 7-12 está relleno con **datos simulados por remuestreo**, no con el modelo. `analysis/simulate_gap.py` copia un día real del mismo tipo y le suma un desfase diario muestreado de los errores del backtest.
 
 | | |
 |---|---|
 | Archivo | `data/processed/potencia_horaria_simulada.csv` (real + simulado, columna `sintetico`) |
 | Mapa | `reports/tables/01_simulacion_dias.csv` (qué día real originó cada día) |
-| Horas simuladas | 230 (30-11 10:00 al 9-12 23:00) |
+| Horas simuladas | 182 (30-11 10:00 al 7-12 23:00) |
 | Semilla | 42, reproducible |
+
+**El 8-12 queda sin rellenar a propósito.** Es el día de la prueba prospectiva: la historia llega hasta el 7-12 y el feriado se pronostica sin ver su dato. Si se simulaba, la prueba se validaba contra una copia.
 
 **Por qué remuestreo y no el modelo.** Generar con `forecast_day` sería circular: la serie se validaría a sí misma. Copiar días reales conserva la forma y la variabilidad medidas; el desfase del backtest conserva el error típico del día.
 
@@ -486,9 +488,18 @@ El hueco entre el 30-11 y el 9-12 está relleno con **datos simulados por remues
 
 - El archivo real `potencia_horaria_corregida.csv` no se toca.
 - El dashboard y el bot leen la serie completada y marcan el tramo simulado: banner, línea punteada y aviso en el mensaje.
-- **No se usa para validar.** `prospective_test.py` y el backtest siguen leyendo la serie real.
+- La prueba del 8-12 usa la historia completada hasta el 7-12. El 8-12 no está simulado, así que la evaluación no se contamina.
 - Si se agregan datos reales, volver a correr el script para regenerar el relleno.
 
 ```powershell
 python analysis\simulate_gap.py
 ```
+
+## 16. Tests
+
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+11 tests de contrato: forma del pronóstico (24 filas), regla de feriado (residuo 0), 8-12 (263,3 kWh, pico 11,10), 16-11 (error 0,43 kWh), bundle, serie corregida, alertas y flag de la serie simulada. Corren en ~6 s y no dependen de la red.

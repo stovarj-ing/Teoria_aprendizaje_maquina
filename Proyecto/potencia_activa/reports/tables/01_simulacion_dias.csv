@@ -7,5 +7,3 @@ fecha,tipo,feriado,origen,offset_kw,horas_simuladas,energia_kwh
 2026-12-05,sab,,2026-11-07,0.2287,24,270.0
 2026-12-06,dom,,2026-10-18,0.018,24,263.8
 2026-12-07,laboral,,2026-10-29,-0.0218,24,283.4
-2026-12-08,feriado,Inmaculada Concepción,2026-11-16,0.0881,24,265.0
-2026-12-09,laboral,,2026-11-25,0.1368,24,280.3

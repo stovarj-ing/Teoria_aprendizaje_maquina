@@ -31,7 +31,7 @@ TAB = ROOT / "reports" / "tables"
 BACKTEST = TAB / "01_backtest_diario_24h.csv"
 MAPA = TAB / "01_simulacion_dias.csv"
 
-FIN = pd.Timestamp("2026-12-09", tz=TZ)
+FIN = pd.Timestamp("2026-12-07", tz=TZ)
 SEED = 42
 # Cuántos días recientes del mismo tipo entran al sorteo. Limita el arrastre
 # de nivel: un día de octubre no representa el consumo de diciembre.

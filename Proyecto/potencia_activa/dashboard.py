@@ -382,7 +382,7 @@ valid_days = daily[daily["completo"]].index
 first_day = valid_days.min().date()
 last_day = valid_days.max().date()
 last_data = h["P"].dropna().index.max()
-default_target = last_day
+default_target = (pd.Timestamp(last_day) + pd.Timedelta(days=1)).date()
 
 st.title("⚡ Pronóstico de potencia activa")
 st.caption(
