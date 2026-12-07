@@ -1,0 +1,213 @@
+# Variables exógenas, benchmark e interpretabilidad
+
+Este documento responde tres preguntas concretas sobre el modelo de 24 h:
+
+1. ¿Qué variables exógenas tienen relación real con el consumo del bloque?
+2. ¿Cómo se comparan Random Forest, el híbrido y XGBoost (y sus variantes)?
+3. ¿Para qué sirve la interpretabilidad y qué nos dice de este modelo?
+
+Todo se calcula sobre la **serie corregida** (814 h válidas, 25 días completos), con los **mismos 5 folds rolling-origin** de [`SELECCION_MODELO.md`](SELECCION_MODELO.md) y con la **regla de feriado de producción**: si el día es festivo, la climatología usa la celda de fin de semana.
+
+> **Advertencia de escala.** Las diferencias entre los mejores modelos son del orden de **0,005–0,01 kW**. Con 25 días y 5 folds, eso está dentro del ruido. Ninguna conclusión de este documento debería leerse como "este modelo es significativamente mejor"; se leen como "estos modelos son indistinguibles en esta muestra".
+
+---
+
+## 1. Variables exógenas: clima
+
+### 1.1 Fuente
+
+Open-Meteo Archive para el campus La Nubia (5,0296 N, −75,4720 W, 2.054 m), 26 variables horarias entre el 6-10-2026 y el 30-11-2026. Se alinean **1.316 horas de clima** con las 814 horas de consumo. El caché queda en `data/processed/clima_horario.csv`.
+
+### 1.2 Correlación cruda vs. correlación sin el ciclo diario
+
+La correlación cruda entre temperatura y potencia es alta, pero es un **espejismo**: la temperatura sube durante el día y la carga también. Para separar el efecto se calcula:
+
+```text
+r = P - c(hora, fin de semana)          (residuo de consumo)
+w' = w - media_h(w)                     (anomalía de clima, sin su ciclo horario)
+```
+
+y se correlaciona `r` con `w'`.
+
+| Variable | r cruda | r sin ciclo diario | p (residuo) |
+|---|---:|---:|---:|
+| `apparent_temperature` | 0,448 | **−0,125** | 0,000 |
+| `soil_temperature_0_to_7cm` | 0,433 | −0,125 | 0,000 |
+| `dew_point_2m` | 0,401 | −0,118 | 0,001 |
+| `cloud_cover_mid` | −0,016 | **+0,110** | 0,002 |
+| `temperature_2m` | 0,454 | −0,106 | 0,002 |
+| `soil_moisture_0_to_7cm` | 0,180 | +0,096 | 0,006 |
+| `sunshine_duration` | 0,484 | −0,063 | 0,075 |
+| `shortwave_radiation` | 0,537 | −0,062 | 0,078 |
+| `wind_speed_10m` | 0,454 | −0,061 | 0,081 |
+
+**Lectura.** La correlación cruda de 0,45 desaparece al quitar la hora del día: queda en **0,10–0,12**, y con el signo invertido (más temperatura, algo menos de consumo). Es un efecto de segundo orden, no un driver. La variable más correlacionada en crudo (`shortwave_radiation`, 0,54) es justamente la que más se explica por la hora.
+
+### 1.3 Energía diaria
+
+| Variable | r | p |
+|---|---:|---:|
+| Radiación total | −0,217 | 0,296 |
+| Humedad media | +0,163 | 0,435 |
+| Lluvia total | −0,160 | 0,444 |
+| Temperatura media | −0,147 | 0,484 |
+| Temperatura máxima | −0,127 | 0,546 |
+
+Ninguna es significativa con 25 días. El clima de Manizales es muy estable (16,5–18,6 °C de media diaria), así que no hay variación que explicar.
+
+### 1.4 ¿Agregar clima mejora el pronóstico?
+
+Mismos folds, mismas features, con y sin las 7 variables climáticas principales:
+
+| Conjunto | Híbrido MAE mediana | Híbrido MAE media | RF MAE mediana | RF MAE media |
+|---|---:|---:|---:|---:|
+| Sin clima | **0,224** | **0,207** | **0,211** | 0,237 |
+| Con clima | 0,233 | 0,220 | 0,241 | **0,226** |
+
+El clima **no ayuda**: empeora al híbrido en mediana y media, y empeora al RF en mediana. La única celda que mejora (media del RF) es ruido de folds.
+
+**Conclusión.** El clima no es una variable exógena útil para este bloque en esta muestra. La carga es de ocupación, no térmica. Si el edificio tuviera HVAC con control por temperatura, la historia sería otra; con estos datos, no.
+
+---
+
+## 2. Feriados como variable exógena
+
+| Tipo de día | Días | Energía media (kWh) | Desvío | Diferencia vs. laboral |
+|---|---:|---:|---:|---:|
+| Laboral | 13 | 282,51 | 5,44 | — |
+| Fin de semana | 11 | 263,22 | 0,91 | −19,29 (−6,83 %) |
+| Feriado | 1 | 262,91 | — | −19,60 (−6,94 %) |
+
+El feriado del 16-11 es **indistinguible de un fin de semana**: 262,91 vs 263,22 kWh. Esa es la evidencia que justifica la regla `feriado → celda de fin de semana`. El efecto es de **−19,6 kWh/día**, 30 veces más grande que cualquier efecto climático.
+
+**Caveat:** hay un solo feriado observado. La regla es un prior razonable, no un parámetro estimado con precisión.
+
+---
+
+## 3. Horizonte máximo: 24 h
+
+`forecast_day(historia, bundle)` devuelve **exactamente 24 valores** (`h = 1..24`), pronosticados de forma **directa**, sin recursión. No hay horizonte mayor: el modelo semanal se eliminó del proyecto. El máximo del sistema es 24 h.
+
+---
+
+## 4. Benchmark: híbrido, Random Forest y XGBoost
+
+### 4.1 Modelos
+
+| Modelo | Cómo predice |
+|---|---|
+| `clim48` | Media por hora × tipo de día (baseline) |
+| `hibrido_gbm` | `c(h,w)` + GBM del residuo |
+| `rf_directo` | RF sobre `y`, 500 árboles, hoja 5 |
+| `rf_residuo` | `c(h,w)` + RF del residuo |
+| `xgb_directo` | XGBoost sobre `y`, 600 árboles, profundidad 4 |
+| `xgb_directo_reg` | XGBoost directo regularizado (profundidad 3, λ=10) |
+| `xgb_residuo` | `c(h,w)` + XGBoost del residuo |
+| `xgb_residuo_reg` | `c(h,w)` + XGBoost del residuo más regularizado (profundidad 2, λ=50) |
+
+Todos reciben `feriado` como feature explícita. El híbrido y los residuales heredan la regla de feriado a través de la climatología.
+
+### 4.2 MAE por fold (kW)
+
+| Fold | clim48 | híbrido | rf_directo | rf_residuo | xgb_directo | xgb_dir_reg | xgb_residuo | xgb_res_reg |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0,259 | 0,257 | **0,203** | 0,254 | 0,264 | 0,252 | 0,256 | 0,250 |
+| 2 | 0,200 | 0,163 | 0,170 | **0,156** | 0,186 | 0,165 | 0,168 | 0,170 |
+| 3 (16-11) | **0,121** | 0,132 | 0,365 | 0,136 | 0,393 | 0,375 | 0,142 | 0,137 |
+| 4 | 0,234 | 0,268 | 0,249 | 0,256 | 0,254 | 0,268 | 0,268 | 0,260 |
+| 5 (holdout) | 0,240 | 0,224 | **0,192** | 0,214 | 0,209 | 0,224 | 0,222 | 0,221 |
+
+### 4.3 Resumen
+
+| Modelo | MAE mediana | MAE media | RMSE mediana |
+|---|---:|---:|---:|
+| **rf_residuo** | 0,214 | **0,203** | 0,351 |
+| xgb_residuo_reg | 0,221 | 0,208 | 0,350 |
+| **hibrido_gbm** | 0,224 | 0,209 | 0,359 |
+| clim48 | 0,234 | 0,211 | 0,367 |
+| xgb_residuo | 0,222 | 0,211 | 0,355 |
+| **rf_directo** | **0,203** | 0,236 | **0,306** |
+| xgb_directo_reg | 0,252 | 0,257 | 0,375 |
+| xgb_directo | 0,254 | 0,261 | 0,387 |
+
+### 4.4 Lectura
+
+1. **El fold 3 es el juez.** Contiene el 16-11. Los modelos **directos** se caen: `rf_directo` 0,365 y `xgb_directo` 0,393, contra 0,121–0,142 de los residuales. Un modelo directo tiene que aprender de los datos que un feriado consume como un domingo, y con **un solo feriado** no puede. El offset de climatología le regala esa regla a los residuales.
+2. **Los directos ganan cuando no hay feriado y pierden cuando hay.** `rf_directo` tiene la mejor mediana (0,203), el mejor RMSE (0,306) y el mejor holdout (0,192), pero la peor media (0,236) por el fold 3. Es el modelo más **frágil**.
+3. **XGBoost residual ≈ híbrido.** 0,208 vs 0,209 de media. No hay ganancia práctica por cambiar de algoritmo.
+4. **RF residual es el mejor en media (0,203)**, pero la diferencia con el híbrido es **0,006 kW** (3 %), dentro del ruido entre folds.
+
+**Decisión.** Se mantiene el **híbrido** como modelo desplegado: está a 0,006 kW del mejor, es el más simple de los tres, y su regla de feriado es explícita y auditable. `rf_residuo` queda documentado como alternativa válida; no se adopta porque la ganancia no es significativa y obliga a versionar otro bundle.
+
+---
+
+## 5. Interpretabilidad
+
+### 5.1 Importancia por permutación (fold 5)
+
+Aumento de MAE al barajar cada feature. En el híbrido se permuta el **GBM del residuo**; la climatología no aparece porque es un offset, no una feature.
+
+| Feature | Híbrido | RF directo | XGB directo |
+|---|---:|---:|---:|
+| `hour_cos1` | 0,000 | **0,203** | **0,217** |
+| `target_dow` | 0,001 | 0,015 | **0,113** |
+| `prev_week` | 0,001 | 0,089 | 0,070 |
+| `prev_day` | **0,027** | 0,044 | 0,010 |
+| `dow_sin` | 0,001 | 0,039 | 0,006 |
+| `target_weekend` | 0,000 | 0,036 | 0,002 |
+| `target_hour` | 0,007 | 0,003 | 0,000 |
+| `std24` | 0,003 | 0,000 | 0,000 |
+
+### 5.2 SHAP del XGBoost directo
+
+| Feature | \|SHAP\| medio (kW) |
+|---|---:|
+| `hour_cos1` | 0,271 |
+| `prev_week` | 0,227 |
+| `target_dow` | 0,180 |
+| `prev_day` | 0,048 |
+| `target_weekend` | 0,044 |
+| `dow_sin` | 0,039 |
+| `feriado` | 0,039 |
+| `target_hour` | 0,033 |
+
+Coincide con la permutación: hora, día de la semana y la semana anterior. `feriado` aparece octavo, con poco peso, porque el modelo solo vio un feriado.
+
+### 5.3 Qué nos dice
+
+- **Los modelos directos son, en la práctica, un calendario.** `hour_cos1` + `target_dow` + `prev_week` explican casi todo. Aprenden la forma del día desde cero.
+- **El híbrido delega la forma a la climatología y usa el GBM para el nivel.** Su feature dominante es `prev_day` (0,027), no la hora. Eso es exactamente el diseño: `c(h,w)` pone el perfil y `g(x)` corrige el nivel reciente.
+- **El clima no aparece en ningún top.** Ni temperatura, ni radiación, ni humedad. Es la contracara de la sección 1.
+- **La interpretabilidad explica el fallo del fold 3.** Un modelo directo no tiene forma de saber que un feriado consume como un domingo; lo tendría que ver muchas veces. La regla del híbrido lo resuelve con conocimiento, no con datos.
+- **Defensa metodológica.** Poder decir "el modelo usa hora, día y persistencia, y no clima" es una respuesta concreta a "¿qué aprendió?". También evita el riesgo de atribuirle al modelo un conocimiento que no tiene.
+
+La figura está en `reports/figures/06_interpretabilidad.png`.
+
+---
+
+## 6. Límites
+
+- 25 días completos, **un** feriado y 5 folds. Las diferencias menores a 0,01 kW no son significativas.
+- El clima viene de un reanálisis en grilla, no de una estación en el campus. Puede haber error de representación local.
+- El feriado 2027 y los días futuros no tienen dato; la regla es un prior.
+- La comparación usa la misma partición temporal para todos los modelos, pero un solo `random_state`. La estabilidad entre semillas del RF se empezó a medir y quedó fuera de este documento.
+
+---
+
+## 7. Archivos
+
+| Archivo | Qué es |
+|---|---|
+| `analysis/exogenous_weather.py` | Descarga Open-Meteo, correlaciones y test con clima |
+| `analysis/model_benchmark.py` | Benchmark RF / híbrido / XGBoost + importancias + SHAP |
+| `analysis/rf_comparison.py` | Primera comparación del RF contra la selección previa |
+| `analysis/rf_stability.py` | Estabilidad del RF entre semillas |
+| `data/processed/clima_horario.csv` | Caché horario de Open-Meteo |
+| `reports/tables/01_clima_correlaciones_horarias.csv` | Correlación cruda y residual |
+| `reports/tables/01_clima_correlaciones_diarias.csv` | Correlación con la energía diaria |
+| `reports/tables/01_feriado_efecto.csv` | Energía media por tipo de día |
+| `reports/tables/01_clima_modelo.csv` | Test con y sin clima |
+| `reports/tables/01_benchmark_modelos.csv` | MAE/RMSE por fold y modelo |
+| `reports/tables/01_importancia_permutacion.csv` | Importancia por permutación |
+| `reports/tables/01_shap_xgb.csv` | Importancia SHAP del XGBoost |
+| `reports/figures/06_interpretabilidad.png` | Comparación de importancias |

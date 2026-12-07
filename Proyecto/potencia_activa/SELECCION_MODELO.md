@@ -4,6 +4,8 @@
 
 **Protocolo:** 5 folds cronológicos. Selección con los folds 1–4; **fold 5 como holdout final**. Sin shuffle. Mismas features, mismo split. La climatología es el baseline; el resto son modelos ML.
 
+> **Nota (benchmark posterior).** Esta selección **no codifica el feriado** en la climatología (`target_weekend = dow ≥ 5`), por eso el 16-11 cae en la celda laboral y el fold 3 castiga a todos los modelos. El modelo desplegado **sí** aplica la regla `feriado → fin de semana`. Con esa regla, un benchmark posterior ([`EXOGENAS_Y_BENCHMARK.md`](EXOGENAS_Y_BENCHMARK.md)) da híbrido 0,224 de mediana y 0,209 de media; `rf_residuo` 0,214/0,203; `xgb_residuo_reg` 0,221/0,208. Las tres alternativas están dentro de 0,006 kW: no hay ganancia significativa. La decisión de mantener el híbrido no cambia.
+
 ---
 
 ## 1. Candidatos

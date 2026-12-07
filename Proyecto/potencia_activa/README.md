@@ -297,6 +297,16 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/figures/04_seleccion_modelos.png` | Gráfico de selección de modelos |
 | `analysis/forecast_holiday_dec8.py` | Perfil 24 h del feriado 8-12 (2026 y 2027) |
 | `reports/tables/01_feriado_8dic_24h.csv` | Perfil horario de 24 h del feriado 8-12 |
+| `EXOGENAS_Y_BENCHMARK.md` | Clima, feriados, benchmark RF/XGBoost e interpretabilidad |
+| `analysis/exogenous_weather.py` | Open-Meteo, correlaciones y test con clima |
+| `analysis/model_benchmark.py` | Benchmark híbrido / RF / XGBoost + SHAP |
+| `analysis/rf_comparison.py` | Comparación inicial del RF |
+| `analysis/rf_stability.py` | Estabilidad del RF entre semillas |
+| `data/processed/clima_horario.csv` | Caché horario de Open-Meteo |
+| `reports/tables/01_benchmark_modelos.csv` | MAE/RMSE por fold y modelo |
+| `reports/tables/01_clima_correlaciones_horarias.csv` | Correlación cruda y sin ciclo diario |
+| `reports/tables/01_feriado_efecto.csv` | Energía media por tipo de día |
+| `reports/figures/06_interpretabilidad.png` | Importancia por permutación |
 | `dashboard.py` | Dashboard Streamlit: curvas, validación y modelo |
 | `requirements.txt` | Dependencias para correr el dashboard |
 | `.streamlit/config.toml` | Tema y configuración del dashboard |
@@ -373,3 +383,30 @@ Decisiones de la interfaz:
 - **Banda honesta.** El ancho de la banda sale del error horario rolling fuera de muestra, no del ajuste in-sample.
 - **Sin fuga temporal.** El backtest de la pestaña de validación pronostica cada día solo con historia anterior.
 - **Trazabilidad.** Cada vista permite descargar su tabla en CSV y el pie muestra el último dato usado.
+
+## 13. Variables exógenas, benchmark e interpretabilidad
+
+Documento completo: [`EXOGENAS_Y_BENCHMARK.md`](EXOGENAS_Y_BENCHMARK.md).
+
+**Clima (Open-Meteo, campus La Nubia).** La correlación cruda con temperatura es 0,45, pero al quitar el ciclo diario cae a **0,10–0,12**. Ninguna variable climática es significativa contra la energía diaria (p > 0,29) y agregarlas **empeora** el modelo (híbrido 0,224 → 0,233 de mediana). El bloque es de ocupación, no térmico.
+
+**Feriados.** El 16-11 consumió 262,91 kWh, prácticamente igual a un fin de semana (263,22) y **−19,6 kWh (−6,9 %)** contra un laboral (282,51). Es la variable exógena que manda, 30 veces más que el clima.
+
+**Benchmark (mismos 5 folds, regla de feriado de producción):**
+
+| Modelo | MAE mediana | MAE media | Holdout |
+|---|---:|---:|---:|
+| `rf_residuo` | 0,214 | **0,203** | 0,214 |
+| `xgb_residuo_reg` | 0,221 | 0,208 | 0,221 |
+| `hibrido_gbm` | 0,224 | 0,209 | 0,224 |
+| `clim48` | 0,234 | 0,211 | 0,240 |
+| `rf_directo` | **0,203** | 0,236 | **0,192** |
+
+Los modelos **directos** ganan la mediana y el holdout pero se derrumban en el fold del feriado (0,365–0,393 vs 0,121–0,142 de los residuales). Los residuales heredan la regla de feriado desde la climatología. Las tres mejores alternativas están dentro de **0,006 kW**: se mantiene el híbrido por simplicidad y trazabilidad.
+
+**Interpretabilidad.** La importancia por permutación y SHAP muestran que los modelos directos se apoyan en `hour_cos1`, `target_dow` y `prev_week` (un calendario), mientras el híbrido se apoya en `prev_day` (el nivel reciente) porque la forma ya la pone la climatología. Ninguna variable climática entra al top. Sirve para tres cosas: justifica la arquitectura, explica el fallo del feriado y responde con evidencia "¿qué aprendió el modelo?".
+
+```powershell
+python analysis\exogenous_weather.py
+python analysis\model_benchmark.py
+```

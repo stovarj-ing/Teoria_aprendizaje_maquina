@@ -1,0 +1,4 @@
+tipo,count,mean,std,min,max,dif_vs_laboral,dif_%
+feriado,1,262.91,,262.91,262.91,-19.6,-6.94
+fin de semana,11,263.22,0.91,261.28,264.54,-19.29,-6.83
+laboral,13,282.51,5.44,271.78,289.61,0.0,0.0
