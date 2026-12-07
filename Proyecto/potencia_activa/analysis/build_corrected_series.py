@@ -87,13 +87,6 @@ def main():
     h.loc[h["n"] < 30, "P"] = np.nan
     h.to_csv(OUT / "potencia_horaria_corregida.csv", index_label="ts_utc")
 
-    daily = pd.DataFrame({
-        "energia_kwh": h["P"].resample("1D").sum(min_count=1),
-        "horas_validas": h["P"].resample("1D").count(),
-    })
-    daily["valida"] = daily["horas_validas"] >= 20
-    daily.to_csv(TAB / "01_diario_corregido.csv", index_label="fecha")
-
     # validación 21-11
     day = pd.Timestamp("2026-11-21", tz=TZ)
     old_day = old.loc[day:day + pd.Timedelta(days=1) - pd.Timedelta(minutes=1)]
@@ -113,8 +106,7 @@ def main():
     print(val.round(2).to_string(index=False))
     print("\n1-min corregido:", OUT / "medidor200_1min_corregido.csv")
     print("Horario corregido:", OUT / "potencia_horaria_corregida.csv")
-    print("Diario corregido:", TAB / "01_diario_corregido.csv")
-    print("\nHoras corregidas:", int(h["P"].notna().sum()), "| días válidos:", int(daily["valida"].sum()))
+    print("\nHoras corregidas:", int(h["P"].notna().sum()))
 
 
 if __name__ == "__main__":

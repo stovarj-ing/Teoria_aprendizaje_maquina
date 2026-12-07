@@ -207,13 +207,13 @@ P_max = max_h y_hat(t0+h)
 h*    = argmax_h y_hat(t0+h)
 ```
 
-**Intervalo:**
+**Banda del 80 %:**
 
 ```text
-[ y_hat + q10,  y_hat + q90 ]
+[ y_hat - 1.28 s,  y_hat + 1.28 s ]
 ```
 
-donde `q10` y `q90` son los cuantiles empíricos de los residuos.
+donde `s` es la desviación del error horario rolling fuera de muestra. No son cuantiles del ajuste in-sample.
 
 **Anomalía (después del hecho):**
 
@@ -223,7 +223,7 @@ z = (E_hat - E) / sigma
 
 Si `|z| > 3`, se marca anomalía.
 
-**Alerta y sugerencia:** el chatbot usa el nivel de alerta, la probabilidad de exceder el umbral y la sugerencia asociada.
+**Salida:** el dashboard muestra la curva de 24 h con su banda, la energía, el pico y la hora del pico. La anomalía `z` se calcula solo cuando el dato real ya existe, para evaluar el pronóstico.
 
 ---
 
@@ -281,20 +281,7 @@ El híbrido mejora ~8 % a la climatología y ~11 % al GBM puro.
 
 ---
 
-## 5. El modelo semanal no es este híbrido
-
-Para evitar confusiones:
-
-| Modelo | Cómo funciona | Para qué |
-|---|---|---|
-| **Híbrido 24 h** | climatología + GBM del residuo | Curva horaria y pico del día 1 |
-| **Semanal chatbot** | climatología 4 tipos + prior de feriado + naive fallback | 7 energías diarias para la semana |
-
-El semanal **no usa GBM**: con 17 días completos, un GBM o un Ridge sobreajustan. Se probó Ridge y empeoró el backtest (`5,87` vs `5,43 kWh`). Por eso el semanal es climatología + reglas, no el híbrido.
-
----
-
-## 6. Archivos
+## 5. Archivos
 
 | Archivo | Qué es |
 |---|---|

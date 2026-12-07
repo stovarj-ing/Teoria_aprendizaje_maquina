@@ -21,7 +21,7 @@ El orden es deliberado:
 4. Se define el protocolo de validación y se demuestra qué garantiza y qué no.
 5. Se presentan los resultados y se descomponen los errores.
 6. Se cierra con la función de pronóstico, las limitaciones y las extensiones.
-7. Se especifica el modelo semanal para el chatbot y la prueba prospectiva del 8-12-2026.
+7. Se documenta la prueba prospectiva del 8-12-2026.
 
 **Convención de lectura:** las fórmulas con subíndice $t$ se refieren a la serie horaria; $t_0$ es el origen del pronóstico; $h$ es el horizonte; $y$ es el valor observado; $\hat y$ es el valor pronosticado. Todos los tiempos están en hora local de Colombia (`America/Bogota`, UTC−5, sin horario de verano). Los números siguen la convención colombiana: punto para miles ($10.227$) y coma para decimales ($0{,}274$). Las fórmulas usan `$...$` para matemática en línea y `$$...$$` para bloques; se renderizan en GitHub, Obsidian, VS Code con extensión de matemáticas y Jupyter.
 
@@ -885,7 +885,7 @@ La regularización es deliberada: con 25 días, un modelo más flexible reduce e
 
 ## 9. Modelo final y resultados
 
-> **Corrección PF (01-12-2026):** los resultados de esta sección usan el `P` viejo, sesgado por el PF. La serie corregida, el 24 h corregido y el semanal corregido están en `CORRECCION_PF.md`. La escala absoluta cambia ~2×; los patrones relativos se mantienen. En la serie corregida, la **climatología** es el mejor modelo 24 h (MAE 0,218 vs 0,224 del híbrido).
+> **Corrección PF (01-12-2026):** los resultados de esta sección usan el `P` viejo, sesgado por el PF. La serie corregida y el 24 h corregido están en `CORRECCION_PF.md`. La escala absoluta cambia ~2×; los patrones relativos se mantienen. En la serie corregida, la **climatología** es el mejor modelo 24 h (MAE 0,218 vs 0,224 del híbrido).
 
 ### 9.1 Modelo final
 
@@ -1498,258 +1498,13 @@ $$
 
 donde $\hat V(\bar d)$ es una varianza HAC (Newey-West) que corrige la autocorrelación por el solapamiento. Con 5 folds no hay potencia; con más días, el DM permitiría afirmar si la diferencia híbrido-climatología es real.
 
-### 14.5 Reconciliación jerárquica
-
-El pronóstico horario y el diario deberían ser coherentes:
-
-$$
-\hat E_d=\sum_{h}\hat P_{t_0+h}.
-\qquad (14.6)
-$$
-
-Si se pronostica la energía diaria con un modelo aparte, los dos niveles pueden contradecirse. Una reconciliación (por ejemplo, MinT) ajusta las proyecciones para que sumen. En este proyecto la energía se obtiene sumando las horas, así que la coherencia es exacta por construcción.
-
-### 14.6 Más datos
+### 14.5 Más datos
 
 La extensión más importante no es matemática: es tener 3–6 meses de serie continua. Con $25$ días, cada celda laboral de la climatología tiene $\approx25$ muestras y cada celda de fin de semana $\approx7$; con $90$ días, serían $\approx64$ y $\approx26$. La brecha y la varianza caerían. Ningún truco de modelado reemplaza los datos.
 
 ---
 
-## 15. Modelo semanal para el chatbot
-
-> **Corrección PF (01-12-2026):** con la serie corregida, el modelo semanal es **climatología pura** (sin naive): MAE **3,408 kWh/día**, RMSE **4,867**, MAPE **1,23 %**, 25 días completos. La proyección 2027 es **263,1 vs 282,4 kWh** (ahorro **19,3 kWh/día**, 308 kWh). Detalle en `CORRECCION_PF.md`.
-
-El modelo de las secciones 8–9 es el **nivel intradía**: pronostica 24 h horarias. El chatbot necesita además un **nivel semanal**: 7 energías diarias para planificar la semana. Este apartado especifica ese modelo. No reemplaza al de 24 h; lo complementa.
-
-Las fórmulas de esta sección están en bloques de texto, no en LaTeX, para que se lean igual en cualquier visor.
-
-### 15.1 Datos y ventanas
-
-De los 47 días calendario, **20 días** tienen al menos 20 h válidas y **17 días** tienen 24 h completas. El modelo semanal usa los 17 completos; los parciales se muestran con bandera de calidad. Están en bloques:
-
-```text
-2 días:  07-10 al 08-10
-2 días:  18-10 al 19-10
-9 días:  23-10 al 31-10   <- 8 completos; el 31-10 tiene 23 h
-2 días:  07-11 al 08-11
-4 días:  14-11 al 17-11   <- 3 completos; el 17-11 tiene 21 h
-1 día:   21-11
-```
-
-No hay una semana calendario completa (lunes-domingo) en el último mes. El bloque de 9 días (23-10 al 31-10) contiene las ventanas completas 23-10 al 29-10 y 24-10 al 30-10. La ventana 25-10 al 31-10 no es completa porque el 31-10 tiene 23 h. Esa es la limitación principal del modelo semanal.
-
-**Construcción de filas.**
-
-- Serie diaria: `E_d` = energía del día `d`, en kWh.
-- Origen: cada día válido `t0`, a las 23:59.
-- Horizonte: `k = 1..7`.
-- Fila: `(t0, k)` con target `E_(t0+k)`, si ese día es válido.
-- Features del origen: solo información hasta `t0`.
-- Features del target: calendario de `t0+k` (día de semana, feriado), conocido de antemano.
-
-**Split temporal, sin shuffle.**
-
-```text
-train:  orígenes <= T_split - 7 días
-test:   orígenes en los últimos 7 días
-purga:  eliminar del train toda fila con t0 + k >= inicio del test
-```
-
-La purga es clave: si un origen de train tiene un target que cae en el período de test, el modelo vio la etiqueta de test. Con horizonte 7, hay que dejar **7 días de embargo** entre el último origen de train y el inicio del test. No es opcional.
-
-**Evaluación semanal.**
-
-- Primaria: para cada día del test, usar el pronóstico emitido **7 días antes** (la semana anterior). Así no se repite el mismo target desde varios orígenes.
-- Secundaria: todos los pares `(t0,k)` para la curva de error vs. horizonte. Ahí sí hay solapamiento; se reporta como tal.
-- Total semanal: solo en ventanas completas de 7 días. Con los datos actuales queda **una** ventana completa con todos los días de 24 h (origen 23-10, targets 24-10 al 30-10). Es un número descriptivo, no robusto.
-
-**Prueba del 8-12.** Un solo día, prospectivo. Modelo congelado el 7-12, pronóstico del 8-12 sin ver el dato, comparación después. Eso testea el prior de feriado, no el total semanal.
-
-### 15.2 Variable objetivo
-
-La variable objetivo es la **energía diaria**:
-
-```text
-E_d = suma de P_(d,h) para las horas h con dato válido del día d
-```
-
-- Unidad: **kWh/día**.
-- `valida`: al menos **20 h** (para mostrar y para alarmas de calidad). `completo`: **24 h**. El modelo semanal entrena y evalúa solo con días completos; los parciales se excluyen del target y se muestran con bandera. No se imputa.
-- El total semanal es derivado:
-
-```text
-W = E_(t0+1) + E_(t0+2) + ... + E_(t0+7)
-```
-
-No es un target separado en el MVP: se obtiene sumando las 7 predicciones diarias. Eso garantiza coherencia entre el nivel diario y el semanal. Si después se quiere, se puede agregar un modelo de total semanal y reconciliar, pero no es necesario ahora.
-
-### 15.3 Variables de entrada
-
-| Grupo | Variable | Definición |
-|---|---|---|
-| Calendario del target | `dow` | Día de semana de `t0+k` (one-hot) |
-| Calendario del target | `weekend` | 1 si sábado/domingo |
-| Calendario del target | `holiday` | 1 si feriado |
-| Calendario del target | `holiday_type` | religioso / cívico / no |
-| Calendario del target | `bridge` | 1 si es puente o día antes/después de feriado |
-| Horizonte | `k` | 1 a 7 |
-| Origen | `lag1`, `lag2`, `lag7`, `lag14` | Energía diaria en `t0-1`, `t0-2`, `t0-7`, `t0-14` |
-| Origen | `roll3`, `roll7`, `roll14` | Medias móviles de energía diaria |
-| Origen | `trend` | `roll3 - roll7` |
-| Origen | `last_week_same_dow` | Energía del mismo día de semana en `t0-7` |
-| Clima | — | **Descartado**; no entra al modelo |
-
-Todas las features son medibles en `t0`. El calendario del target es determinista. No se usa energía futura, ni clima futuro, ni el dato del feriado de test para estimar el prior.
-
-**Qué usa el modelo final.** La climatología usa `tipo_modelo` = **laboral / sábado / domingo / feriado**, no las 7 dummies de día. Con 17 días completos, 7 medias diarias sobreajustan: el LOO de 7 tipos es **5,34 kWh** y el de 4 tipos es **3,78 kWh**. Del resto de features, la única que quedó en el modelo final es `last_week_same_dow` como regla naive; los lags y medias móviles se probaron en un Ridge y empeoraron el backtest (**5,87 vs 5,43 kWh**).
-
-**Por qué el clima quedó fuera.** Se probó Open-Meteo para el campus La Nubia (5,0296, -75,4720; ~2.150 m). En los 20 días con datos, la temperatura media varió entre 16,5 y 18,6 °C y la humedad entre 78 y 92 %: un clima muy estable. Las correlaciones crudas y parciales con la energía diaria no fueron significativas, y el modelo con clima empeoró el MAE leave-one-out (8,23 kWh con solo día de semana; 8,83–9,71 kWh con clima). Se deja el conector de Open-Meteo en el pipeline, pero **inactivo** hasta tener más historia.
-
-### 15.4 Arquitectura
-
-No es una red neuronal. Es un modelo aditivo en dos etapas, con una regla naive:
-
-```text
-E_hat_d = E_(d-7)  si E_(d-7) existe y d no es feriado
-E_hat_d = μ_tipo(d) en otro caso
-```
-
-**Etapa 1 — climatología por tipo de día.**
-
-```text
-μ_tipo(d) = media de E para ese tipo de día
-```
-
-Tipos: **laboral** (lunes a viernes), **sábado**, **domingo**, **feriado**. Con 17 días completos, 7 medias diarias sobreajustan: el LOO de 7 tipos es 5,34 kWh y el de 4 tipos es 3,78 kWh. Para feriado se usa un prior:
-
-```text
-μ_feriado = λ·μ_fin_de_semana + (1-λ)·media_feriados
-```
-
-- Con pocos feriados, `λ` se acerca a 1 y manda el perfil de fin de semana.
-- Con más feriados, `λ` baja y manda la media observada.
-- El 16-11 (131,3 kWh) valida el prior: la media de fin de semana es 131,4 kWh.
-
-**Etapa 2 — regla naive, no Ridge.**
-
-```text
-si E_(d-7) existe y d no es feriado:
-    E_hat_d = E_(d-7)
-si no:
-    E_hat_d = μ_tipo(d)
-```
-
-- `E_(d-7)` es el mismo día de la semana anterior. Si existe, es un predictor más fuerte que la media del tipo.
-- Para feriado no se usa: el mismo día de la semana anterior es un día laboral y sobreestimaría.
-- El Ridge con lags y medias móviles se evaluó y **se rechazó**: backtest MAE 5,87 kWh vs 5,43 de la climatología pura. Con 17 días, no hay señal suficiente para un residual flexible.
-- El GBM se descartó por la misma razón: más parámetros que días efectivos.
-
-**Incertidumbre.** El intervalo usa los cuantiles empíricos 10/90 globales de los residuos LOO de la climatología. La probabilidad de alarma usa una sigma por tipo de día, encogida hacia la global. La alarma no usa solo el punto: usa la probabilidad y el límite superior.
-
-**Por qué no una red.** Con 17 días completos (46 filas), una MLP de 8–16 neuronas tiene más parámetros que datos efectivos. Va a memorizar. Si el curso exige una red, se entrena una MLP pequeña como **comparación** y se muestra que no supera al modelo aditivo; el modelo principal sigue siendo el aditivo.
-
-### 15.5 Función de pérdida
-
-**Etapa 1:** mínimos cuadrados. La media por celda es el estimador que minimiza:
-
-```text
-Loss_clim = suma (E_d - μ_tipo(d))^2
-```
-
-**Etapa 2 (Ridge):**
-
-```text
-Loss_ridge = suma (r_d - x_d·β)^2 + α·||β||^2
-```
-
-- `x_d`: features del residuo.
-- `α`: regularización; se elige por validación, no por test.
-- El Ridge se evaluó con esa pérdida, pero **se rechazó**: el backtest empeoró. La regla naive no tiene pérdida propia; es una regla.
-
-**Si se usa GBM:** pérdida cuadrática sobre el residuo, con valor de hoja penalizado:
-
-```text
-γ = suma(r_i) / (n_hoja + λ)
-```
-
-El GBM no se usó: con 17 días, cualquier modelo flexible sobreajusta.
-
-**Intervalos:** pinball loss si se entrenan cuantiles:
-
-```text
-ρ_τ(u) = u·(τ - 1{u<0})
-```
-
-En la implementación, el intervalo usa los cuantiles empíricos 10/90 de los residuos **leave-one-out** de la climatología, no un modelo de cuantiles. La cobertura observada en el backtest fue **89,1 %** con un objetivo de 80 %: el intervalo es conservador.
-
-**Total semanal:** no tiene pérdida propia en el MVP; se evalúa la suma de las 7 predicciones contra la suma real, en ventanas completas.
-
-### 15.6 Evaluación y fuga de información
-
-| Métrica | Qué mide |
-|---|---|
-| MAE (kWh/día) | Error absoluto medio diario |
-| RMSE (kWh/día) | Penaliza errores grandes |
-| MAPE (%) | Error relativo; cuidado con días de carga baja |
-| Error del total semanal (kWh/semana y %) | Error agregado |
-| Skill vs. naive semanal | `1 - MAE_modelo / MAE_naive` |
-| Cobertura del intervalo 80 % | % de días dentro del intervalo |
-| Precisión/recall de alarmas | Aciertos y falsas alarmas |
-| MAE por horizonte `k=1..7` | Cómo crece el error con el horizonte |
-
-**Resultados del backtest rolling (46 filas de test, 17 días completos):**
-
-| Modelo | MAE (kWh/día) | RMSE | MAPE | Cobertura 80 % | Skill vs climatología |
-|---|---:|---:|---:|---:|---:|
-| Climatología | 5,43 | 7,45 | 3,43 % | 82,6 % | 0 % |
-| **Climatología + naive** | **5,02** | **7,00** | **3,23 %** | **89,1 %** | **+7,6 %** |
-| Climatología + Ridge | 5,87 | 7,65 | 3,75 % | 82,6 % | −8,1 % |
-| Climatología + Ridge + naive | 5,06 | 7,01 | 3,26 % | 89,1 % | +6,8 % |
-
-- LOO de la climatología: 4 tipos **3,78 kWh**; 7 tipos **5,34 kWh**.
-- Total semanal (una ventana completa): real 1.115,04 kWh, pred 1.108,48 kWh, error **−6,56 kWh (0,59 %)**.
-- Feriado 16-11 (entrenando hasta 15-11): pronóstico **131,25 kWh**, real **131,27 kWh**, error **−0,02 kWh**; el intervalo 80 % cubre y la alerta es `sin_alerta`.
-- El Ridge se rechaza; el modelo final es **climatología 4 tipos + naive fallback**.
-
-**Riesgos de fuga y cómo se controlan.**
-
-1. **Solapamiento de targets.** Un origen de train puede tener un target en el test. → **Embargo de 7 días** y purga de filas con `t0+k >= inicio_test`.
-2. **Lags.** Todos son `<= t0`. → No hay energía futura.
-3. **Calendario.** Es determinista y conocido. → No hay fuga.
-4. **Clima.** Descartado. Si se reactiva, usar **clima pronosticado en `t0`**, nunca clima real futuro.
-5. **Prior de feriado.** Se estima solo con feriados de train; **no se usa el 8-12** para calibrarlo.
-6. **Escalado y selección de features.** Se ajustan solo con train; nunca con test.
-7. **Hiperparámetros.** Se eligen con validación o LOO dentro de train; el test no se toca.
-8. **Filas solapadas.** No son independientes; el tamaño efectivo son los días/semanas, no las filas. No reportar p-valores a nivel de fila como si fueran independientes.
-9. **Total semanal.** Se compara sobre el mismo soporte; si falta un día, se marca parcial; no se imputa.
-
-### 15.7 Prueba inmediata y proyección 2027
-
-**Prueba inmediata: 8-12-2026.** Reentrenar hasta el 7-12, congelar el modelo y los umbrales, pronosticar el 8-12 sin ver el dato, guardar pronóstico/intervalo/alerta/sugerencia y comparar después. El umbral del 8-12 es el de feriado/fin de semana, no el de un martes laboral.
-
-**Estado:** la serie actual termina el 21-11, así que la prueba está pendiente de datos hasta el 7-12. El script `analysis/prospective_test.py` ya está listo; cuando se actualice la serie, se corre y se evalúa. El dry run del 16-11 validó la máquina (131,25 vs 131,27 kWh, error −0,02), pero **no es el foco**: el foco es el 8-12-2026 y 2027.
-
-**Proyección 2027.** Con el calendario 2027 y el nivel de 2026, se proyectan los 19 feriados del próximo año:
-
-| Indicador | Valor |
-|---|---:|
-| Feriados 2027 | 19 |
-| En día laboral (lunes-viernes) | 16 |
-| Energía proyectada por feriado | 131,7 kWh/día |
-| Día laboral comparable | 167,8 kWh/día |
-| Ahorro medio vs día laboral | 36,1 kWh/día |
-| Ahorro total en feriados laborales | 578 kWh |
-| Feriados con riesgo alto | 0 |
-
-El **8-12-2027** (miércoles) se proyecta en **131,7 kWh** contra **167,8 kWh** de un miércoles normal. No es un día de riesgo de consumo alto: es un día de bajo consumo. El valor para el chatbot es planificar mantenimiento y evitar falsas alarmas.
-
-La proyección es un **escenario**, no una validación: usa el nivel de 2026 y el prior de feriado. Después del 8-12-2026, ese dato actualiza el prior y la proyección 2027 se puede refinar. El script es `analysis/project_2027.py`.
-
-**Limitación.** Con 17 días completos y un solo bloque largo, el modelo semanal es una **prueba de concepto**, no un modelo robusto. El modelo a 24 h sigue siendo la parte sólida; el semanal es la extensión. El clima se descartó con evidencia. Para un modelo semanal real hacen falta 3–6 meses de serie continua.
-
----
-
-## 16. Apéndice
+## 15. Apéndice
 
 ### A. Mapa código-fórmula
 
@@ -1822,4 +1577,4 @@ python analysis\daily_energy_error.py
 
 ---
 
-**Resumen final.** El proyecto formula el pronóstico como una regresión directa multi-horizonte con información $\mathcal{F}_{t_0}$-medible, entrena un híbrido climatología + GBM de residuos, valida con rolling origin sin shuffle y reporta tanto el rendimiento típico (MAE mediano $0{,}274$ kW) como el peor caso (fold 5, $0{,}643$ kW). La brecha train/test se descompone: $87{,}5$ % se explica por el festivo del 16-11, no por memorización. En el régimen normal el modelo alcanza $R^2=0{,}961$, MAE $0{,}212$ kW y una brecha de $0{,}062$ kW. La conclusión es honesta: el modelo aprende la estructura del bloque y falla cuando cambia el régimen; la solución principal no es más regularización, es el covariado que falta. El modelo semanal para el chatbot se especifica en la sección 15: 7 energías diarias con climatología por tipo de día, prior de feriado, naive fallback y embargo de 7 días; con 17 días completos es una prueba de concepto, no un modelo robusto. La prueba prospectiva del 8-12-2026 queda definida; el dry run del 16-11 dio un error de −0,02 kWh.
+**Resumen final.** El proyecto formula el pronóstico como una regresión directa multi-horizonte con información $\mathcal{F}_{t_0}$-medible, entrena un híbrido climatología + GBM de residuos, valida con rolling origin sin shuffle y reporta tanto el rendimiento típico (MAE mediano $0{,}274$ kW) como el peor caso (fold 5, $0{,}643$ kW). La brecha train/test se descompone: $87{,}5$ % se explica por el festivo del 16-11, no por memorización. En el régimen normal el modelo alcanza $R^2=0{,}961$, MAE $0{,}212$ kW y una brecha de $0{,}062$ kW. La conclusión es honesta: el modelo aprende la estructura del bloque y falla cuando cambia el régimen; la solución principal no es más regularización, es el covariado que falta. La prueba prospectiva del 8-12-2026 queda definida en la sección 8 del README; el dry run del 16-11 dio 263,34 kWh contra 262,91 reales.

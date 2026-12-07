@@ -4,7 +4,7 @@
 
 **Datos:** serie de 1 min del medidor 200 (red normal), agregada a 1 h. La serie está en `../data/processed/medidor200_1min.csv`.
 
-> **Corrección 01-12-2026:** el `P` de la serie original está sesgado por un PF mal medido. El analizador nuevo, con la misma `S`, `I` y `V`, mide un PF ≈ 0,99 y una energía activa ≈ 2× mayor. La serie corregida, el modelo 24 h corregido y el semanal corregido están en [`CORRECCION_PF.md`](CORRECCION_PF.md). **Los resultados de las secciones 3–5 usan el target viejo y no son la escala real.**
+> **Corrección 01-12-2026:** el `P` de la serie original está sesgado por un PF mal medido. El analizador nuevo, con la misma `S`, `I` y `V`, mide un PF ≈ 0,99 y una energía activa ≈ 2× mayor. La serie corregida y el modelo 24 h corregido están en [`CORRECCION_PF.md`](CORRECCION_PF.md). **Los resultados de las secciones 3–5 usan el target viejo y no son la escala real.**
 >
 > **Selección de modelo corregida:** se probaron 11 candidatos (climatología, Ridge, GBM, Random Forest, MLP). El **mejor modelo ML es el híbrido GBM** (media 0,237, holdout 0,213). La climatología es el baseline (mediana 0,218, holdout 0,198). La MLP directa es competitiva (0,233/0,233) pero pierde el holdout. Detalle en [`SELECCION_MODELO.md`](SELECCION_MODELO.md).
 
@@ -12,7 +12,7 @@
 
 **Flujo completo del proyecto:** [`DIAGRAMA_PROYECTO.md`](DIAGRAMA_PROYECTO.md).
 
-**Dashboard interactivo:** [`dashboard.py`](dashboard.py) — curvas de pronóstico, semana con alarmas, validación y proyección 2027. Ver [sección 12](#12-dashboard-interactivo-streamlit).
+**Dashboard interactivo:** [`dashboard.py`](dashboard.py) — curvas de pronóstico, validación histórica y métricas del modelo. Ver [sección 12](#12-dashboard-interactivo-streamlit).
 
 ---
 
@@ -210,87 +210,38 @@ El **primer lunes completo (10-19)** no se predice bien: el entrenamiento previo
 **Para mejorar:**
 
 1. Más días continuos (3–6 meses) para que la climatología y el GBM tengan regímenes representativos.
-2. Feriados y calendario académico (la palanca principal). El clima se probó con Open-Meteo y no aportó con 20 días; revisar con 3–6 meses.
+2. Feriados y calendario académico (la palanca principal).
 3. Pronóstico probabilístico con cuantiles (0,1/0,5/0,9) y pinball loss.
 4. Comparación con SARIMA/ETS o STL.
 
 ---
 
-## 8. Modelo semanal (chatbot)
-
-> **Serie corregida:** con el analizador nuevo, el semanal es **climatología pura**: MAE **3,408 kWh/día**, RMSE **4,867**, MAPE **1,23 %**, cobertura **82,1 %**, 25 días completos. El naive fallback ya no ayuda (3,892). La proyección 2027 es **263,1 vs 282,4 kWh** (ahorro **19,3 kWh/día**, 308 kWh en 16 feriados laborales). Detalle en [`CORRECCION_PF.md`](CORRECCION_PF.md).
-
-El modelo de las secciones 3–4 es el **nivel intradía** (24 h horarias). Para el chatbot se agregó un **nivel semanal**: 7 energías diarias en kWh/día. El foco operativo es el **8-12-2026** (prueba inmediata) y la **proyección 2027**; los feriados pasados no son el foco.
-
-**Datos:** de 47 días calendario, 20 tienen al menos 20 h válidas y **17 tienen 24 h completas**. El modelo semanal usa solo los completos; los parciales quedan con bandera de calidad.
-
-**Modelo final:** climatología por **tipo de día** (`laboral`, `sábado`, `domingo`, `feriado`) + **prior de feriado** + **naive fallback** (si existe la energía del mismo día de la semana anterior, se usa; si no, la climatología). El Ridge con lags se evaluó y **se rechazó** porque empeoró el backtest.
-
-**Resultados del backtest rolling (46 filas, 17 días completos):**
-
-| Modelo | MAE (kWh/día) | RMSE | MAPE | Cobertura 80 % | Skill vs climatología |
-|---|---:|---:|---:|---:|---:|
-| Climatología | 5,43 | 7,45 | 3,43 % | 82,6 % | 0 % |
-| **Climatología + naive** | **5,02** | **7,00** | **3,23 %** | **89,1 %** | **+7,6 %** |
-| Climatología + Ridge | 5,87 | 7,65 | 3,75 % | 82,6 % | −8,1 % |
-
-- LOO de la climatología: 4 tipos **3,78 kWh**; 7 tipos **5,34 kWh**.
-- Total semanal (una ventana completa): error **−6,56 kWh (0,59 %)**.
-- El prior de feriado se validó metodológicamente con el 16-11 (error **−0,02 kWh**), pero el foco operativo es el **8-12-2026** y la **proyección 2027**.
-- El clima se probó con Open-Meteo y no aportó: correlaciones no significativas y MAE LOO peor con clima. Queda conectado pero inactivo.
-
-### Prueba inmediata: 8-12-2026
-
-El script está listo, pero la serie actual termina el 21-11. Cuando haya datos hasta el 7-12:
-
-```powershell
-python analysis\prospective_test.py --date 2026-12-08 --train-end 2026-12-07
-```
-
-### Proyección 2027
-
-Con el calendario 2027 y el nivel de 2026, se proyectan los 19 feriados del próximo año:
-
-| Indicador | Valor |
-|---|---:|
-| Feriados 2027 | 19 |
-| En día laboral (lunes-viernes) | 16 |
-| Energía proyectada por feriado | 263,1 kWh/día |
-| Día laboral comparable | 282,4 kWh/día |
-| Ahorro medio vs día laboral | 19,3 kWh/día |
-| Ahorro total en feriados laborales | 308 kWh |
-| Feriados con riesgo alto | 0 |
-
-El **8-12-2027** (miércoles) se proyecta en **263,1 kWh** contra **282,4 kWh** de un miércoles normal: no es un día de riesgo de consumo alto, es un día de bajo consumo. El valor para el chatbot es planificar mantenimiento y evitar falsas alarmas.
-
-### Feriado 8-12-2026 y 2027
+## 8. Feriado 8-12-2026
 
 El modelo sabe que el día es feriado y usa el **perfil de fin de semana**, sin residuo:
 
 ```text
 24 h: 10,87 a 11,10 kW; energía 263,3 kWh
 Pico: 11,10 kW a las 10:00
-Diario: 263,1 kWh  [258,1, 269,7]
-Día laboral comparable: 282,4 kWh
-Ahorro: 19,3 kWh
-p_excede: 0,326 | riesgo alto: no
 ```
 
-El 2026-12-08 (martes) y el 2027-12-08 (miércoles) dan prácticamente lo mismo: el prior de feriado es el perfil de fin de semana. El 24 h y el semanal son coherentes (263,3 vs 263,1 kWh).
+El 2026-12-08 (martes) y el 2027-12-08 (miércoles) dan prácticamente lo mismo porque la regla usa la misma celda de climatología para ambos.
 
 ```powershell
 python analysis\forecast_holiday_dec8.py
 ```
 
-Archivos: `reports/tables/01_feriado_8dic.csv` y `reports/tables/01_feriado_8dic_24h.csv`.
+Archivo: `reports/tables/01_feriado_8dic_24h.csv`.
+
+La prueba prospectiva del 8-12 queda definida. Cuando existan datos hasta el 7-12:
 
 ```powershell
-python analysis\project_2027.py
+python analysis\prospective_test.py --date 2026-12-08 --train-end 2026-12-07
 ```
 
-La proyección es un **escenario**, no una validación: usa el nivel de 2026 y el prior de feriado. Después del 8-12-2026, ese dato actualiza el prior y la proyección 2027 se puede refinar.
+El script congela la historia en `--train-end`, pronostica las 24 h del día objetivo y, si el dato real ya existe, reporta energía, pico y MAE horario.
 
-**Limitación:** con la serie corregida hay 25 días completos; el semanal es climatología pura y el 24 h híbrido es el modelo ML. Sigue siendo una prueba de concepto, no un modelo robusto.
+**Limitación:** con 25 días completos, la regla de feriado es un prior de climatología, no un aprendizaje. Se validó con el 16-11: 263,34 vs 262,91 kWh, error 0,43 kWh (0,16 %).
 
 ## 9. Archivos
 
@@ -312,8 +263,6 @@ La proyección es un **escenario**, no una validación: usa el nivel de 2026 y e
 | `build_notebook.py` | Genera y ejecuta el notebook |
 | `forecast.py` | Función `forecast_day` y `summary_forecast` |
 | `analysis/fold5_analysis.py` | R² por fold y descomposición del fold 5 |
-| `analysis/weather_check.py` | Prueba de clima con Open-Meteo (campus La Nubia) y su descarte |
-| `reports/tables/01_clima_diario.csv` | Energía diaria + clima del campus |
 | `data/processed/potencia_horaria.csv` | Serie horaria |
 | `reports/tables/01_particiones.csv` | Particiones exactas |
 | `reports/tables/01_metricas_folds.csv` | Métricas por fold |
@@ -327,38 +276,28 @@ La proyección es un **escenario**, no una validación: usa el nivel de 2026 y e
 | `reports/tables/01_fold5_por_dia.csv` | MAE por día objetivo en el fold 5 |
 | `reports/tables/01_fold5_sin_feriado.csv` | Fold 5 con y sin el 16-11 |
 | `calendar_co.py` | Calendario de festivos Colombia 2026 y 2027 |
-| `weekly.py` | Tabla diaria, modelo semanal, pronóstico 7 días y alarmas |
-| `analysis/weekly_model.py` | LOO, backtest rolling y prueba del feriado |
-| `analysis/prospective_test.py` | Prueba prospectiva del 8-12-2026 |
-| `analysis/project_2027.py` | Proyección de los 19 feriados 2027 |
-| `reports/tables/01_diario.csv` | Tabla diaria con feriados y calidad |
-| `reports/tables/01_semanal_metricas.csv` | Backtest del modelo semanal |
-| `reports/tables/01_feriados_2027.csv` | Proyección de feriados 2027 |
-| `models/semanal.joblib` | Bundle del modelo semanal |
+| `analysis/prospective_test.py` | Prueba prospectiva de 24 h del 8-12-2026 |
 | `reports/figures/01_*.png` | Serie, perfil, ACF, error, ejemplo, curva e importancia |
 | `models/pronostico_24h.joblib` | Bundle viejo: features, climatología, fallback y GBM del residuo |
 | `CORRECCION_PF.md` | Corrección del target por el PF; resultados corregidos |
 | `data/processed/medidor200_1min_corregido.csv` | Serie de 1 min corregida |
 | `data/processed/potencia_horaria_corregida.csv` | Serie horaria corregida |
-| `reports/tables/01_diario_corregido.csv` | Tabla diaria corregida |
 | `reports/tables/01_metricas_folds_corregido.csv` | MAE/RMSE por fold corregido |
 | `reports/tables/01_resumen_corregido.csv` | Resumen 24 h corregido |
-| `reports/tables/01_semanal_backtest_corregido.csv` | Backtest semanal corregido |
-| `reports/tables/01_feriados_2027_corregido.csv` | Proyección 2027 corregida |
+| `reports/tables/01_backtest_diario_24h.csv` | Backtest rolling diario del 24 h |
 | `models/pronostico_24h_corregido.joblib` | Bundle 24 h: climatología corregida |
 | `analysis/build_corrected_series.py` | Corrige el P viejo y une el tramo nuevo |
 | `analysis/retrain_corrected_24h.py` | Reentrena el 24 h corregido |
 | `analysis/build_corrected_24h_bundle.py` | Genera el bundle 24 h corregido |
-| `analysis/weekly_model_corrected.py` | Reentrena el semanal corregido |
+| `analysis/backtest_daily_rolling.py` | Backtest rolling día por día del 24 h |
 | `SELECCION_MODELO.md` | Selección de 11 modelos sobre la serie corregida |
 | `analysis/model_selection_corrected.py` | Corre los 11 candidatos en los 5 folds |
 | `analysis/plot_model_selection.py` | Genera el gráfico de selección |
 | `reports/tables/01_seleccion_modelos_corregido.csv` | Resultados por fold de la selección |
 | `reports/figures/04_seleccion_modelos.png` | Gráfico de selección de modelos |
-| `analysis/forecast_holiday_dec8.py` | Predicción 24 h y diaria del feriado 8-12 |
-| `reports/tables/01_feriado_8dic.csv` | Proyección diaria del feriado 8-12 (2026/2027) |
+| `analysis/forecast_holiday_dec8.py` | Perfil 24 h del feriado 8-12 (2026 y 2027) |
 | `reports/tables/01_feriado_8dic_24h.csv` | Perfil horario de 24 h del feriado 8-12 |
-| `dashboard.py` | Dashboard Streamlit: curvas, semana, validación y proyección 2027 |
+| `dashboard.py` | Dashboard Streamlit: curvas, validación y modelo |
 | `requirements.txt` | Dependencias para correr el dashboard |
 | `.streamlit/config.toml` | Tema y configuración del dashboard |
 
@@ -371,17 +310,13 @@ python forecast.py
 python analysis\generalization_checks.py
 python analysis\fold5_analysis.py
 python analysis\daily_energy_error.py
-python analysis\weather_check.py
-python weekly.py
-python analysis\weekly_model.py
-python analysis\project_2027.py
 python analysis\build_corrected_series.py
 python analysis\retrain_corrected_24h.py
 python analysis\build_corrected_24h_bundle.py
-python analysis\weekly_model_corrected.py
 python analysis\model_selection_corrected.py
 python analysis\plot_model_selection.py
 python analysis\forecast_holiday_dec8.py
+python analysis\backtest_daily_rolling.py
 python analysis\draw_project_flow.py
 # cuando existan datos hasta el 7-12:
 # python analysis\prospective_test.py --date 2026-12-08 --train-end 2026-12-07
@@ -417,14 +352,12 @@ python analysis\plot_neural_comparison.py
 
 ## 12. Dashboard interactivo (Streamlit)
 
-`dashboard.py` es la interfaz para el usuario final. Levanta un servidor local, lee la serie corregida y el bundle `models/pronostico_24h_corregido.joblib`, y muestra cinco vistas:
+`dashboard.py` es la interfaz para el usuario final. Levanta un servidor local, lee la serie corregida y el bundle `models/pronostico_24h_corregido.joblib`, y muestra tres vistas:
 
 | Pestaña | Qué muestra |
 |---|---|
 | **Pronóstico 24 h** | Curva horaria del día elegido: histórico reciente, pronóstico, climatología y banda del 80 %. Métricas de energía, pico y hora del pico, y el real observado cuando existe. |
-| **Semana** | 7 días de energía diaria con intervalo, umbral por tipo de día, probabilidad de excederlo, alerta y recomendación. |
 | **Validación** | Backtest rolling de 24 días: real vs pronóstico, error diario y dispersión. |
-| **Feriados 2027** | Proyección de los 19 feriados y ahorro frente a un día comparable normal. |
 | **Modelo** | Ecuaciones, regla de feriado, métricas de referencia y límites. |
 
 ```powershell
@@ -436,7 +369,7 @@ La fecha del panel lateral manda en la pestaña de 24 h. Si la fecha es un feria
 
 Decisiones de la interfaz:
 
-- **Unidades explícitas.** Las curvas están en kW; la energía diaria y semanal en kWh.
+- **Unidades explícitas.** Las curvas están en kW; la energía diaria en kWh.
 - **Banda honesta.** El ancho de la banda sale del error horario rolling fuera de muestra, no del ajuste in-sample.
 - **Sin fuga temporal.** El backtest de la pestaña de validación pronostica cada día solo con historia anterior.
 - **Trazabilidad.** Cada vista permite descargar su tabla en CSV y el pie muestra el último dato usado.

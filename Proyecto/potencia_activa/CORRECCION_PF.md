@@ -47,7 +47,6 @@ Archivos:
 |---|---|
 | `data/processed/medidor200_1min_corregido.csv` | Serie de 1 min corregida |
 | `data/processed/potencia_horaria_corregida.csv` | Serie horaria corregida |
-| `reports/tables/01_diario_corregido.csv` | Tabla diaria corregida |
 | `reports/tables/01_correccion_validacion.csv` | Validación 21-11 |
 
 ## 3. Modelo 24 h corregido
@@ -94,66 +93,36 @@ Se probaron 11 candidatos: climatología, climatología por día de semana, Ridg
 
 **Decisión:** el **híbrido GBM** es el mejor modelo ML (media 0,237 y mejor holdout ML 0,213). La climatología es el baseline (mejor mediana y holdout global). La MLP directa es competitiva pero inestable. Detalle completo en `SELECCION_MODELO.md`.
 
-## 4. Modelo semanal corregido
+## 4. Feriado 8-12 con la serie corregida
 
-25 días completos; el modelo final es **climatología pura**, sin naive:
-
-| Modelo | MAE (kWh/día) | RMSE | MAPE | Cobertura 80 % | Skill vs naive |
-|---|---:|---:|---:|---:|---:|
-| **Climatología** | **3,408** | **4,867** | **1,23 %** | **82,1 %** | **+34,7 %** |
-| Climatología + naive | 3,892 | 6,094 | 1,40 % | 81,0 % | 0 % |
-
-**El naive fallback ya no ayuda.** En la serie corregida, el mismo día de la semana anterior es peor que la media del tipo de día; usarlo empeora el MAE (3,892 vs 3,408) y el skill vs climatología cae a −14,2 %. El modelo final es **climatología sola**.
-
-## 5. Proyección 2027 corregida
-
-| Indicador | Valor |
-|---|---:|
-| Feriados 2027 | 19 |
-| En día laboral | 16 |
-| Energía proyectada por feriado | 263,1 kWh/día |
-| Día laboral comparable | 282,4 kWh/día |
-| Ahorro medio vs laboral | 19,3 kWh/día |
-| Ahorro total | 308 kWh |
-| Feriados con riesgo alto | 0 |
-
-El **8-12-2027** (miércoles) se proyecta en **263,1 kWh** vs **282,4 kWh** de un miércoles normal. No es un día de riesgo de consumo alto; es un día de bajo consumo. El ahorro es menor que en el target viejo (19,3 vs 36,1 kWh/día) porque la carga del edificio es más plana.
-
-**Predicción del feriado 8-12 (2026 y 2027).** El modelo sabe que el día es feriado y usa el perfil de fin de semana, sin residuo:
+El modelo sabe que el día es feriado y usa el **perfil de fin de semana**, sin residuo:
 
 ```text
 24 h: 10,87 a 11,10 kW; energía 263,3 kWh
 Pico: 11,10 kW a las 10:00
-Diario: 263,1 kWh  [258,1, 269,7]
-Día laboral comparable: 282,4 kWh
-Ahorro: 19,3 kWh
-p_excede: 0,326 | riesgo alto: no
 ```
 
-El 24 h y el semanal son coherentes (263,3 vs 263,1 kWh). El 2026-12-08 (martes) y el 2027-12-08 (miércoles) dan prácticamente lo mismo porque el prior es el perfil de fin de semana. Archivos: `reports/tables/01_feriado_8dic.csv` y `01_feriado_8dic_24h.csv`; script `analysis/forecast_holiday_dec8.py`.
+El 2026-12-08 (martes) y el 2027-12-08 (miércoles) dan prácticamente lo mismo porque la regla usa la misma celda de climatología para ambos. Archivo: `reports/tables/01_feriado_8dic_24h.csv`; script `analysis/forecast_holiday_dec8.py`.
 
-## 6. Qué cambia en el proyecto
+## 5. Qué cambia en el proyecto
 
 1. **Los números absolutos viejos están en la escala sesgada.** El `MAE 0,274 kW`, `150 kWh/día`, `3,6 kWh/día` y el `16-11 = 131,3 kWh` no son la potencia activa real. La escala corregida es ~2×; el 16-11 corregido es **262,9 kWh**.
 2. **Los patrones relativos se mantienen.** El perfil, el fin de semana y el feriado siguen; lo que cambia es la escala.
-3. **El modelo real es más simple.** Con la serie corregida, la **climatología** gana en 24 h y en semanal. El híbrido GBM y la MLP no aportan; la carga del edificio es plana.
-4. **El chatbot cambia de foco.** Con una carga plana, las alertas de “consumo alto” son menos útiles; el valor está en anomalías, calidad de energía y mantenimiento. La proyección 2027 sigue sirviendo para planificar feriados.
-5. **La prueba del 8-12 usa la serie corregida.** El script `analysis/prospective_test.py` ya carga `potencia_horaria_corregida.csv` por defecto y usa climatología pura. La serie actual termina el 30-11; faltan datos hasta el 7-12.
+3. **El modelo real es más simple.** Con la serie corregida, la **climatología** gana en 24 h. El híbrido GBM y la MLP no aportan; la carga del edificio es plana.
+4. **La prueba del 8-12 usa la serie corregida.** El script `analysis/prospective_test.py` ya carga `potencia_horaria_corregida.csv` por defecto y pronostica las 24 h del feriado. La serie actual termina el 30-11; faltan datos hasta el 7-12.
 
-## 7. Archivos y scripts
+## 6. Archivos y scripts
 
 | Archivo | Qué es |
 |---|---|
 | `analysis/build_corrected_series.py` | Corrige el P viejo y une el tramo nuevo |
 | `analysis/retrain_corrected_24h.py` | Reentrena el 24 h corregido |
 | `analysis/build_corrected_24h_bundle.py` | Genera el bundle de climatología corregida |
-| `analysis/weekly_model_corrected.py` | Reentrena el semanal corregido |
 | `reports/tables/01_metricas_folds_corregido.csv` | MAE/RMSE por fold corregido |
 | `reports/tables/01_resumen_corregido.csv` | Resumen 24 h corregido |
-| `reports/tables/01_semanal_backtest_corregido.csv` | Backtest semanal corregido |
-| `reports/tables/01_feriados_2027_corregido.csv` | Proyección 2027 corregida |
+| `reports/tables/01_backtest_diario_24h.csv` | Backtest rolling diario del 24 h |
 | `models/pronostico_24h_corregido.joblib` | Bundle 24 h climatología corregida |
 
-## 8. Caveat
+## 7. Caveat
 
 La evidencia de que el PF viejo está mal es fuerte (misma `S`, `I` y `V`; `P` exactamente `S × 0,511`; el nuevo `P` es `S × 0,990`), pero conviene confirmar con el manual o la configuración del medidor. Si el PF viejo fuera real, la diferencia sería un cambio de carga, no un error de medición; el nuevo analizador seguiría siendo la referencia para la energía activa.

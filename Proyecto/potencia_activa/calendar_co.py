@@ -83,7 +83,7 @@ def day_type(value):
 
 
 def model_type(value):
-    """Tipo de día para la climatología del modelo semanal.
+    """Tipo de día para la climatología del modelo de 24 h.
 
     Con 15-20 días, estimar 7 medias diarias es sobreajuste. Se usa
     laboral / sábado / domingo / feriado.

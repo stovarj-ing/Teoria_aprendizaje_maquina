@@ -1,6 +1,6 @@
 # Flujo del proyecto y matemática de la predicción
 
-Este documento muestra **todo el flujo** del proyecto, desde los datos crudos hasta el chatbot, con el foco en **cómo se construye la predicción** y qué ecuaciones se aplican en cada bloque.
+Este documento muestra **todo el flujo** del proyecto, desde los datos crudos hasta el dashboard, con el foco en **cómo se construye la predicción** y qué ecuaciones se aplican en cada bloque.
 
 ![Flujo del proyecto](reports/figures/05_flujo_proyecto.png)
 
@@ -19,35 +19,30 @@ Este documento muestra **todo el flujo** del proyecto, desde los datos crudos ha
      P_nuevo = E_activa / dt
      serie corregida: 814 h válidas, 28 días, 25 completos
               |
-      +-------+--------------------------+
-      |                                  |
-      v                                  v
-[3] Serie horaria                 [3b] Serie diaria
-    P(t) = media horaria              E(d) = suma de P
-      |                                  |
-      v                                  v
-[4] Features x(t0,h)              [4b] Modelo semanal
-    lags, rolls, std,                 E_hat(d) = mu_tipo(d)
-    prev_day, prev_week,              tipo = laboral/sab/dom/feriado
-    calendario, h, Fourier            mu_feriado = mu_fin_de_semana
-      |                                  |
-      v                                  v
-[5] Modelo 24 h                   [5b] Pronóstico semanal
-    normal:  y_hat = c + g            7 energías diarias
-    feriado: y_hat = c(h,1), g=0      intervalo 80 %
-      |                                proyección 2027
-      v                                  |
-[6] Predicción 24 h                      |
-    y_hat(t0+1..t0+24)                   |
-      |                                  |
-      v                                  |
-[7] Post-proceso                         |
-    energía, pico, intervalo, anomalía   |
-      |                                  |
-      +----------------+-----------------+
-                       |
-                       v
-[8] Chatbot: alarmas, sugerencias y planificación
+              v
+[3] Serie horaria
+     P(t) = media horaria
+              |
+              v
+[4] Features x(t0,h)
+     lags 1/24/168, rolls 3/6/24, std24
+     prev_day, prev_week, calendario, h, Fourier
+              |
+              v
+[5] Modelo 24 h
+     normal:  y_hat = c(h,w) + g(x)
+     feriado: y_hat = c(h,1), g = 0
+              |
+              v
+[6] Predicción 24 h
+     y_hat(t0+1), ..., y_hat(t0+24)
+              |
+              v
+[7] Post-proceso
+     energía, pico, hora del pico, banda
+              |
+              v
+[8] Dashboard: curva, métricas y validación
 ```
 
 ---
@@ -70,7 +65,7 @@ P(t) = E_activa(t) / dt
 
 Validación 21-11: `P_corr` = 254,0 kWh vs analizador 262,6 kWh; diferencia 3,27 %.
 
-### Bloque 3 — Serie horaria y diaria
+### Bloque 3 — Serie horaria
 
 ```text
 P(t) = (1/n_t) * sum(P_minuto)
@@ -144,20 +139,16 @@ intervalo = [y_hat + q10, y_hat + q90]
 z = (E_hat - E) / sigma
 ```
 
-### Bloque 8 — Semanal y chatbot
+### Bloque 8 — Dashboard
 
 ```text
-E_hat(d) = mu_tipo(d)
-tipo = laboral / sabado / domingo / feriado
-mu_feriado = mu_fin_de_semana
+curva 24 h: y_hat(t0+1..t0+24), climatología y banda
+energía:    E_hat = sum_h y_hat
+pico:       P_max y h*
+validación: backtest rolling día por día
 ```
 
-El semanal no usa GBM: con 25 días completos y una carga plana, la climatología es suficiente. El chatbot usa:
-
-- 24 h para la curva del día 1.
-- Semanal para la semana y la proyección 2027.
-- Alarmas si `p_excede > 0.5/0.8` o si el límite superior supera el umbral.
-- Sugerencias de mantenimiento, equipos encendidos y calidad de energía.
+El dashboard es la salida para el usuario. No calcula nada nuevo: lee la serie corregida y el bundle, llama a `forecast_day` (o `forecast_holiday` si el día es feriado) y presenta la curva, la energía, el pico y el error histórico. La banda del 80 % sale del error horario rolling fuera de muestra.
 
 ---
 
@@ -308,4 +299,7 @@ El 2026-12-08 (martes) y el 2027-12-08 (miércoles) dan prácticamente lo mismo 
 | `DIAGRAMA_MODELO.md` | Flujo detallado del híbrido 24 h |
 | `SELECCION_MODELO.md` | Selección de los 11 modelos |
 | `CORRECCION_PF.md` | Corrección del target por el PF |
-| `analysis/forecast_holiday_dec8.py` | Predicción del feriado 8-12 |
+| `analysis/forecast_holiday_dec8.py` | Perfil 24 h del feriado 8-12 |
+| `dashboard.py` | Dashboard interactivo (Streamlit) |
+| `models/pronostico_24h_corregido.joblib` | Bundle 24 h sobre la serie corregida |
+| `reports/tables/01_backtest_diario_24h.csv` | Backtest rolling diario del 24 h |

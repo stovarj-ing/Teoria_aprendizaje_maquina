@@ -106,9 +106,8 @@ box(0.5, 0.215, 0.62, 0.100, "5. Vector de 24 h",
 box(0.5, 0.080, 0.82, 0.140, "6. Post-proceso",
     ["E_hat = sum_h y_hat(t0+h)                  [kWh]",
      "P_max = max_h y_hat,   h* = argmax_h y_hat",
-     "intervalo: [ y_hat + q10,  y_hat + q90 ]",
-     "z = (E_hat - E) / sigma        (despues del hecho)",
-     "alerta + sugerencia para el chatbot"],
+     "banda empirica: y_hat +/- 1.28 sigma",
+     "z = (E_hat - E) / sigma        (despues del hecho)"],
     GREEN, GREEN_E, title_color=GREEN_E, fs=8.2)
 
 # Flechas

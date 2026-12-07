@@ -4,8 +4,8 @@ Ejecutar desde la carpeta del proyecto:
 
     streamlit run dashboard.py
 
-Muestra las curvas del modelo de 24 h, el pronóstico semanal con alarmas,
-la validación histórica y la proyección de feriados 2027.
+Muestra las curvas del modelo de 24 h, la validación histórica y las métricas
+del pronóstico.
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ if str(ROOT) not in sys.path:
 
 from calendar_co import day_type, holiday_name, is_holiday  # noqa: E402
 from forecast import forecast_day, forecast_holiday, summary_forecast  # noqa: E402
-from weekly import build_daily_table, fit_model, forecast_week, project_holidays  # noqa: E402
 
 TZ = "America/Bogota"
 HOURLY = ROOT / "data" / "processed" / "potencia_horaria_corregida.csv"
@@ -43,13 +42,6 @@ C_ALERT = "#dc2626"
 C_OK = "#059669"
 TEMPLATE = "plotly_white"
 
-ALERTA_TXT = {
-    "critica": "🔴 Crítica",
-    "alta": "🟠 Alta",
-    "info": "🟡 Info",
-    "sin_alerta": "🟢 OK",
-}
-
 
 # --------------------------------------------------------------------------
 # Carga de datos y modelos
@@ -64,17 +56,20 @@ def load_hourly(path: str = str(HOURLY)) -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False)
 def load_daily(path: str = str(HOURLY)) -> pd.DataFrame:
-    return build_daily_table(path, save=False)
+    """Resumen diario mínimo: energía, horas válidas y si el día está completo."""
+    h = load_hourly(path)
+    g = h["P"]
+    daily = pd.DataFrame({
+        "energia_kwh": g.resample("1D").sum(min_count=1),
+        "horas_validas": g.resample("1D").count(),
+    })
+    daily["completo"] = daily["horas_validas"] >= 24
+    return daily
 
 
 @st.cache_resource(show_spinner=False)
 def load_bundle_24h(path: str = str(BUNDLE)) -> dict:
     return joblib.load(path)
-
-
-@st.cache_resource(show_spinner="Entrenando el modelo semanal...")
-def load_weekly_bundle() -> dict:
-    return fit_model(load_daily())
 
 
 @st.cache_data(show_spinner="Calculando la banda de error horaria...")
@@ -184,34 +179,6 @@ def fig_24h(hist: pd.Series, fc: pd.DataFrame, sigma: float) -> go.Figure:
     return fig
 
 
-def fig_weekly(fc: pd.DataFrame) -> go.Figure:
-    e = fc["E_hat"].to_numpy()
-    lower = fc["lower"].to_numpy()
-    upper = fc["upper"].to_numpy()
-    colors = [C_HOL if t == "feriado" else C_FC for t in fc["tipo_modelo"]]
-    etiquetas = [
-        f"{DIAS[pd.Timestamp(f).dayofweek].capitalize()}<br>{pd.Timestamp(f).strftime('%d-%m')}"
-        for f in fc["fecha"]
-    ]
-    fig = go.Figure()
-    fig.add_trace(go.Bar(
-        x=etiquetas, y=e, name="Energía esperada",
-        marker=dict(color=colors, cornerradius=4),
-        error_y=dict(type="data", symmetric=False, array=upper - e, arrayminus=e - lower,
-                     color="#64748b", thickness=1.2, width=4),
-        text=[f"{v:,.1f}" for v in e], textposition="outside",
-        hovertemplate="%{x}<br>%{y:,.1f} kWh<extra></extra>",
-    ))
-    fig.add_trace(go.Scatter(
-        x=etiquetas, y=fc["umbral"], name="Umbral de alerta", mode="lines+markers",
-        line=dict(color=C_ALERT, width=1.6, dash="dash"), marker=dict(size=6),
-        hovertemplate="Umbral %{y:,.1f} kWh<extra></extra>",
-    ))
-    fig = layout(fig, "Energía diaria (kWh)", height=430)
-    fig.update_yaxes(rangemode="tozero")
-    return fig
-
-
 def fig_backtest(df: pd.DataFrame) -> go.Figure:
     etiquetas = df["fecha"].dt.strftime("%d-%m")
     fig = go.Figure()
@@ -272,26 +239,6 @@ def fig_scatter(df: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def fig_2027(proj: pd.DataFrame) -> go.Figure:
-    etiquetas = [f"{r.festivo}<br>{r.fecha.strftime('%d-%m')}" for r in proj.itertuples()]
-    fig = go.Figure()
-    fig.add_trace(go.Bar(
-        x=etiquetas, y=proj["normal_comparable"], name="Día comparable normal",
-        marker=dict(color="#cbd5e1", cornerradius=3),
-        hovertemplate="%{x}<br>Normal %{y:,.1f} kWh<extra></extra>",
-    ))
-    fig.add_trace(go.Bar(
-        x=etiquetas, y=proj["E_hat"], name="Feriado proyectado",
-        marker=dict(color=C_HOL, cornerradius=3),
-        hovertemplate="%{x}<br>Feriado %{y:,.1f} kWh<extra></extra>",
-    ))
-    fig = layout(fig, "Energía diaria (kWh)", height=540)
-    fig.update_layout(barmode="group")
-    fig.update_yaxes(rangemode="tozero")
-    fig.update_xaxes(type="category", tickangle=-45, tickfont=dict(size=10))
-    return fig
-
-
 def tabla_24h(fc: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame({
         "Hora": fc["target"].dt.strftime("%H:%M"),
@@ -301,38 +248,6 @@ def tabla_24h(fc: pd.DataFrame) -> pd.DataFrame:
         "Feriado": np.where(fc["feriado"], "sí", "no"),
     })
     return out
-
-
-TIPO_TXT = {"laboral": "Laboral", "sab": "Sábado", "dom": "Domingo", "feriado": "Feriado"}
-
-
-def tabla_semanal(fc: pd.DataFrame) -> pd.DataFrame:
-    out = pd.DataFrame({
-        "Fecha": pd.to_datetime(fc["fecha"]).dt.strftime("%d-%m"),
-        "Día": [DIAS[pd.Timestamp(f).dayofweek][:3].capitalize() for f in fc["fecha"]],
-        "Tipo": [TIPO_TXT.get(t, t) for t in fc["tipo_modelo"]],
-        "Alerta": [ALERTA_TXT.get(a, a) for a in fc["alerta"]],
-        "Energía (kWh)": fc["E_hat"],
-        "IC 80 %": [f"{lo:.0f}–{hi:.0f}" for lo, hi in zip(fc["lower"], fc["upper"])],
-        "Umbral": fc["umbral"],
-        "P(excede)": [f"{p * 100:.0f} %" for p in fc["p_excede"]],
-    })
-    return out
-
-
-def export_semanal(fc: pd.DataFrame) -> pd.DataFrame:
-    return pd.DataFrame({
-        "fecha": pd.to_datetime(fc["fecha"]).dt.strftime("%Y-%m-%d"),
-        "dia": [DIAS[pd.Timestamp(f).dayofweek] for f in fc["fecha"]],
-        "tipo_modelo": fc["tipo_modelo"],
-        "energia_kwh": fc["E_hat"],
-        "ic80_inf": fc["lower"],
-        "ic80_sup": fc["upper"],
-        "umbral_kwh": fc["umbral"],
-        "p_excede": fc["p_excede"],
-        "alerta": fc["alerta"],
-        "sugerencia": fc["sugerencia"],
-    })
 
 
 def tarjeta_datos(h: pd.DataFrame, daily: pd.DataFrame) -> None:
@@ -375,7 +290,6 @@ h = load_hourly()
 daily = load_daily()
 bundle = load_bundle_24h()
 stats = hourly_stats()
-weekly_bundle = load_weekly_bundle()
 
 valid_days = daily[daily["completo"]].index
 first_day = valid_days.min().date()
@@ -422,8 +336,7 @@ with st.sidebar:
     st.divider()
     st.subheader("Modelo")
     st.markdown(
-        "- **24 h:** híbrido climatología + GBM del residuo\n"
-        "- **Semanal:** climatología de 4 tipos + prior de feriado\n"
+        "- **Modelo:** híbrido climatología + GBM del residuo\n"
         "- **Banda horaria:** error rolling fuera de muestra\n"
         "- **Unidad:** kW en las curvas, kWh en la energía diaria"
     )
@@ -431,8 +344,7 @@ with st.sidebar:
         st.markdown(
             f"- MAE horario: **{stats['mae']:.3f} kW** ({stats['n']} horas)\n"
             "- Backtest diario: mediana **1,23 kWh (0,44 %)**\n"
-            "- Feriado 16-11: **0,43 kWh (0,16 %)**\n"
-            "- Semanal: MAE **3,41 kWh/día**, cobertura 80 % **82,1 %**"
+            "- Feriado 16-11: **0,43 kWh (0,16 %)**"
         )
     with st.expander("Alcance y límites"):
         st.markdown(
@@ -443,8 +355,8 @@ with st.sidebar:
         )
 
 # ---------------------------------------------------------------- Pestañas
-tab_24, tab_week, tab_val, tab_2027, tab_modelo = st.tabs(
-    ["Pronóstico 24 h", "Semana", "Validación", "Feriados 2027", "Modelo"]
+tab_24, tab_val, tab_modelo = st.tabs(
+    ["Pronóstico 24 h", "Validación", "Modelo"]
 )
 
 # ================================================================ 24 h
@@ -563,71 +475,6 @@ with tab_24:
         )
         st.caption("CSV con las 24 horas: pronóstico, climatología y residuo.")
 
-# ================================================================ Semana
-with tab_week:
-    st.subheader("Pronóstico de 7 días")
-    origen = st.date_input(
-        "Origen del pronóstico semanal",
-        value=last_data.date(),
-        min_value=first_day,
-        max_value=pd.Timestamp("2027-12-31").date(),
-        key="origen_semana",
-        help="El modelo usa los datos hasta esta fecha y proyecta los 7 días siguientes.",
-    )
-    origen_ts = midnight(origen)
-    if origen_ts + pd.Timedelta(days=1) > last_data.normalize():
-        st.info(
-            f"No hay datos después del {last_data:%d-%m-%Y %H:%M}. La semana proyectada "
-            "es un escenario: usa la climatología y el prior de feriado, sin residuo nuevo.",
-            icon="ℹ️",
-        )
-
-    with st.spinner("Calculando la semana..."):
-        fw = forecast_week(daily, origen_ts, bundle=None)
-
-    total = float(fw["E_hat"].sum())
-    total_inf = float(fw["lower"].sum())
-    total_sup = float(fw["upper"].sum())
-    n_alertas = int((fw["alerta"] != "sin_alerta").sum())
-    n_feriados = int((fw["tipo_modelo"] == "feriado").sum())
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Energía semanal", f"{total:.0f} kWh")
-    c2.metric("Rango 80 %", f"{total_inf:.0f}–{total_sup:.0f}")
-    c3.metric("Feriados", n_feriados)
-    c4.metric("Días con alerta", n_alertas)
-
-    st.plotly_chart(fig_weekly(fw), theme=None)
-    st.caption(
-        "Barras azules: días laborales. Barras ámbar: feriados con prior de fin de semana. "
-        "La línea punteada es el umbral de alerta por tipo de día."
-    )
-
-    st.subheader("Detalle diario y alarmas")
-    st.dataframe(
-        tabla_semanal(fw), hide_index=True, height=300,
-        column_config={
-            "Energía (kWh)": st.column_config.NumberColumn(format="%.1f"),
-            "Umbral": st.column_config.NumberColumn(format="%.1f"),
-        },
-    )
-    avisos = fw[fw["alerta"] != "sin_alerta"]
-    if len(avisos):
-        st.markdown("**Recomendaciones**")
-        for r in avisos.itertuples():
-            st.markdown(
-                f"- **{r.fecha:%d-%m} · {ALERTA_TXT.get(r.alerta, r.alerta)}** — {r.sugerencia}"
-            )
-    else:
-        st.caption("Ningún día supera el umbral esperado para su tipo de día.")
-    export = export_semanal(fw)
-    st.download_button(
-        "Descargar semana (CSV)",
-        export.to_csv(index=False).encode("utf-8"),
-        file_name=f"pronostico_semana_{origen:%Y-%m-%d}.csv",
-        mime="text/csv",
-    )
-
 # ================================================================ Validación
 with tab_val:
     st.subheader("Backtest rolling día por día")
@@ -662,49 +509,6 @@ with tab_val:
             "información anterior: no hay fuga temporal."
         )
 
-# ================================================================ 2027
-with tab_2027:
-    st.subheader("Proyección de feriados 2027")
-    st.caption(
-        "Escenario de planificación: no existen datos de 2027. Se usa el nivel de "
-        "consumo actual y el prior de feriado, igual que en el pronóstico desplegado."
-    )
-    proj = project_holidays(daily, 2027, bundle=weekly_bundle)
-    proj["fecha"] = pd.to_datetime(proj["fecha"])
-
-    ahorro_total = float(proj["ahorro_vs_normal"].sum())
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Feriados", len(proj))
-    c2.metric("Energía media", f"{proj['E_hat'].mean():.1f} kWh")
-    c3.metric("Ahorro medio (kWh)", f"{proj['ahorro_vs_normal'].mean():.1f}")
-    c4.metric("Ahorro total", f"{ahorro_total:.0f} kWh")
-
-    st.plotly_chart(fig_2027(proj), theme=None)
-
-    tabla = pd.DataFrame({
-        "Fecha": proj["fecha"].dt.strftime("%Y-%m-%d"),
-        "Día": [d.capitalize() for d in proj["dia"]],
-        "Festivo": proj["festivo"],
-        "Feriado (kWh)": proj["E_hat"],
-        "Normal comparable (kWh)": proj["normal_comparable"],
-        "Ahorro (kWh)": proj["ahorro_vs_normal"],
-        "Riesgo alto": np.where(proj["riesgo_alto"], "sí", "no"),
-    })
-    st.dataframe(
-        tabla, hide_index=True, height=380,
-        column_config={
-            "Feriado (kWh)": st.column_config.NumberColumn(format="%.1f"),
-            "Normal comparable (kWh)": st.column_config.NumberColumn(format="%.1f"),
-            "Ahorro (kWh)": st.column_config.NumberColumn(format="%.1f"),
-        },
-    )
-    st.download_button(
-        "Descargar proyección (CSV)",
-        tabla.to_csv(index=False).encode("utf-8"),
-        file_name="proyeccion_feriados_2027.csv",
-        mime="text/csv",
-    )
-
 # ================================================================ Modelo
 with tab_modelo:
     st.subheader("Cómo funciona el pronóstico")
@@ -724,10 +528,6 @@ y_hat(h) = c(h, tipo_de_día) + g(x_h)
 - Si el día es **feriado**, `g = 0` y se usa la celda de fin de semana. El edificio
   no tiene ocupación laboral; el GBM no debe inventar un pico de oficina.
 
-**Semana (energía diaria).** Para 7 días se promedia la energía diaria por tipo de
-día y se añade un prior de feriado encogido hacia el fin de semana. El intervalo y
-las alarmas salen de residuos *leave-one-out*, no del ajuste in-sample.
-
 **Unidades.** Las curvas están en kW (potencia instantánea media horaria). La
 energía diaria es la suma de las 24 horas y se expresa en kWh.
 """
@@ -742,7 +542,6 @@ energía diaria es la suma de las 24 horas y se expresa en kWh.
 | Climatología sola (baseline) | mediana 0,218, holdout 0,198 |
 | Backtest rolling diario (24 días) | mediana **1,23 kWh (0,44 %)**, media 1,82 kWh (0,66 %) |
 | Feriado 16-11 | **263,34 vs 262,91 kWh** · error 0,43 kWh (0,16 %) |
-| Semanal | MAE **3,41 kWh/día**, MAPE 1,23 %, cobertura 80 % **82,1 %** |
 | Error horario fuera de muestra | MAE **{stats['mae']:.3f} kW** en {stats['n']} horas |
 """
     )
