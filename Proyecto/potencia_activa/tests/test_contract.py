@@ -1,0 +1,155 @@
+"""Tests de contrato del proyecto.
+
+Verifican lo que no puede romperse sin que nos enteremos: la forma del
+pronóstico, la regla de feriado, los números de referencia y el mensaje del
+bot. No son tests de rendimiento: son un candado.
+"""
+
+import sys
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from alerts import build_report, daily_table, format_message, load_series, thresholds  # noqa: E402
+from forecast import forecast_day, forecast_holiday, summary_forecast  # noqa: E402
+
+TZ = "America/Bogota"
+HOURLY = ROOT / "data" / "processed" / "potencia_horaria_corregida.csv"
+SIMULADA = ROOT / "data" / "processed" / "potencia_horaria_simulada.csv"
+BUNDLE = ROOT / "models" / "pronostico_24h_corregido.joblib"
+
+
+@pytest.fixture(scope="session")
+def serie():
+    h = pd.read_csv(HOURLY, index_col=0)
+    h.index = pd.to_datetime(h.index, utc=True).tz_convert(TZ)
+    return h["P"].sort_index()
+
+
+@pytest.fixture(scope="session")
+def bundle():
+    return joblib.load(BUNDLE)
+
+
+# --------------------------------------------------------------------------
+# Datos y modelo
+# --------------------------------------------------------------------------
+
+def test_serie_corregida(serie):
+    valid = serie.dropna()
+    assert int(valid.size) == 814
+    assert valid.index.max() == pd.Timestamp("2026-11-30 09:00", tz=TZ)
+    assert valid.index.min() == pd.Timestamp("2026-10-06 15:00", tz=TZ)
+
+
+def test_bundle_completo(bundle):
+    for clave in ("clim", "fallback", "gbm_res", "features", "tipo"):
+        assert clave in bundle, f"falta {clave} en el bundle"
+    assert len(bundle["clim"]) == 48
+    assert bundle["tipo"] == "hibrido_gbm_corregido"
+
+
+def test_forecast_day_24_horas(serie, bundle):
+    hist = serie.loc[:"2026-11-28 23:00"].dropna()
+    fc = forecast_day(hist, bundle)
+
+    assert len(fc) == 24
+    for col in ("target", "P_hat", "P_clim", "resid_hat", "feriado", "hora"):
+        assert col in fc.columns
+    assert fc["target"].min() == pd.Timestamp("2026-11-29 00:00", tz=TZ)
+    assert fc["target"].max() == pd.Timestamp("2026-11-29 23:00", tz=TZ)
+    assert not fc["feriado"].any()
+    assert fc["P_hat"].notna().all()
+
+
+def test_forecast_day_exige_historia(serie, bundle):
+    with pytest.raises(ValueError):
+        forecast_day(serie.dropna().head(10), bundle)
+
+
+def test_regla_feriado_anula_residuo(bundle):
+    fc = forecast_holiday("2026-12-08", bundle)
+
+    assert len(fc) == 24
+    assert fc["feriado"].all()
+    assert (fc["resid_hat"] == 0).all()
+    assert np.allclose(fc["P_hat"].values, fc["P_clim"].values)
+
+
+def test_feriado_8_diciembre(bundle):
+    s = summary_forecast(forecast_holiday("2026-12-08", bundle))
+
+    assert abs(s["energia_kwh"] - 263.3) < 1.0
+    assert abs(s["pico_kw"] - 11.10) < 0.1
+    assert pd.Timestamp(s["hora_pico"]).hour == 10
+
+
+def test_feriado_16_noviembre(serie, bundle):
+    fc = forecast_holiday("2026-11-16", bundle)
+    real = serie.loc["2026-11-16":"2026-11-16 23:00"].dropna()
+
+    assert len(real) == 24
+    err = summary_forecast(fc)["energia_kwh"] - real.sum()
+    mae = float(np.mean(np.abs(fc.set_index("target")["P_hat"].reindex(real.index) - real)))
+    assert abs(err) < 1.0
+    assert mae < 0.1
+
+
+# --------------------------------------------------------------------------
+# Alertas
+# --------------------------------------------------------------------------
+
+def test_alerta_feriado():
+    p, sim = load_series()
+    daily = daily_table(p.loc[~sim])
+    bundle = joblib.load(BUNDLE)
+
+    report = build_report(pd.Timestamp("2026-12-08", tz=TZ), p, sim, bundle, daily)
+    msg = format_message(report)
+
+    assert report["nivel"] == "feriado"
+    assert "Inmaculada" in msg
+    assert "263.3" in msg
+
+
+def test_alerta_dia_normal():
+    p, sim = load_series()
+    daily = daily_table(p.loc[~sim])
+    bundle = joblib.load(BUNDLE)
+
+    report = build_report(pd.Timestamp("2026-11-29", tz=TZ), p, sim, bundle, daily)
+    msg = format_message(report)
+
+    assert report["nivel"] in ("sin_alerta", "info")
+    assert "Real del día" in msg
+
+
+def test_umbrales_por_tipo():
+    p, sim = load_series()
+    daily = daily_table(p.loc[~sim])
+    th = thresholds(daily)
+
+    assert {"laboral", "sab", "dom", "feriado"} <= set(th)
+    assert th["feriado"]["energia_max"] >= th["sab"]["energia_max"] - 1e-6
+
+
+# --------------------------------------------------------------------------
+# Serie simulada
+# --------------------------------------------------------------------------
+
+def test_serie_simulada_marcada():
+    if not SIMULADA.exists():
+        pytest.skip("no hay serie simulada")
+
+    sim = pd.read_csv(SIMULADA, index_col=0)
+    assert "sintetico" in sim.columns
+    assert int(sim["sintetico"].sum()) > 0
+
+    real = pd.read_csv(HOURLY, index_col=0)
+    assert "sintetico" not in real.columns, "la serie real no debe tener el flag"
