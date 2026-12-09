@@ -450,6 +450,7 @@ python analysis\model_benchmark.py
 
 - Pronóstico del día: energía esperada, pico y hora del pico.
 - Referencia del tipo de día: P90 y máximo histórico de energía y pico.
+- **Recomendaciones enlazadas al RAG:** medidas extraídas de documentos oficiales de la UPME, numeradas y con enlace al PDF en la página citada.
 - Aviso si el pronóstico supera el máximo histórico del tipo (+2 % en energía, +5 % en pico).
 - Desvío observado si el día ya tiene dato real (±5 %).
 - Feriado: nombre y sugerencia de revisar equipos encendidos.

@@ -999,20 +999,22 @@ with tab_24:
 
     with st.expander("📚 Recomendaciones (documentos oficiales)"):
         try:
-            from rag.suggest import sugerencias
+            from rag.suggest import recomendaciones
 
-            hits = sugerencias(
+            hits = recomendaciones(
                 {"tipo": "feriado" if is_holiday(fecha) else "laboral",
                  "nivel": "info", "motivos": []},
-                k=2,
+                k=3,
             )
             if hits:
-                for hit in hits:
+                for i, hit in enumerate(hits, 1):
                     st.markdown(
-                        f"- {hit['texto']} — *{hit['institucion']}, p. {hit['pagina']}*")
+                        f"{i}. {hit['texto']} — "
+                        f"[{hit['institucion']}, p. {hit['pagina']}]({hit['url']})"
+                    )
                 st.caption(
-                    "Recuperado de documentos oficiales indexados en `rag/`. La cita incluye la "
-                    "página; el texto es extractivo, no generado."
+                    "Cada recomendación viene de un documento oficial indexado en `rag/`. "
+                    "El enlace abre la fuente en la página citada; el texto es extractivo."
                 )
             else:
                 st.caption("Sin coincidencias en los documentos para este día.")

@@ -14,6 +14,7 @@ Nunca se escribe el token en el repo ni se imprime completo.
 """
 
 import argparse
+import html as _html
 import os
 import sys
 from datetime import datetime, timedelta
@@ -165,10 +166,10 @@ def build_report(target: pd.Timestamp, p: pd.Series, sim: pd.Series, bundle: dic
     recomendaciones = []
     if nivel in ("critica", "info", "feriado"):
         try:
-            from rag.suggest import sugerencias
-            recomendaciones = sugerencias(
+            from rag.suggest import recomendaciones as rag_recomendaciones
+            recomendaciones = rag_recomendaciones(
                 {"tipo": "feriado" if feriado else tipo, "nivel": nivel, "motivos": motivos},
-                k=2,
+                k=3,
             )
         except Exception:
             recomendaciones = []
@@ -192,10 +193,14 @@ ICONO = {"critica": "🔴", "info": "🟡", "feriado": "🎉", "sin_alerta": "�
 TITULO = {"critica": "Alerta de consumo", "info": "Aviso", "feriado": "Feriado", "sin_alerta": "Sin alerta"}
 
 
-def format_message(r: dict) -> str:
+def _esc(texto, html: bool) -> str:
+    return _html.escape(str(texto)) if html else str(texto)
+
+
+def format_message(r: dict, html: bool = False) -> str:
     cab = f"{ICONO[r['nivel']]} {TITULO[r['nivel']]} — {r['dia']} {r['fecha']:%d-%m-%Y}"
     if r["feriado"]:
-        cab += f"\nFeriado: {r['feriado_nombre']}"
+        cab += f"\nFeriado: {_esc(r['feriado_nombre'], html)}"
     lineas = [
         cab,
         "",
@@ -215,14 +220,21 @@ def format_message(r: dict) -> str:
         )
     elif r["dia_simulado"]:
         lineas.append("Día simulado: no hay medición real.")
-    lineas += ["", f"Sugerencia: {r['sugerencia']}"]
-    if r.get("recomendaciones"):
-        lineas.append("")
-        lineas.append("📚 Medidas documentadas:")
-        for h in r["recomendaciones"]:
-            lineas.append(f"• {h['texto']} — {h['institucion']}, p. {h['pagina']}")
+
+    recs = r.get("recomendaciones") or []
+    if recs:
+        lineas += ["", "📚 Recomendaciones (documentos oficiales):"]
+        for i, h in enumerate(recs, 1):
+            cita = f"{h['institucion']}, p. {h['pagina']}"
+            if html:
+                cita = f'<a href="{h["url"]}">{_html.escape(cita)}</a>'
+            lineas.append(f"{i}) {_esc(h['texto'], html)} ({cita})")
+        lineas += ["", f"Acción inmediata: {_esc(r['sugerencia'], html)}"]
+    else:
+        lineas += ["", f"Sugerencia: {_esc(r['sugerencia'], html)}"]
+
     if r["motivos"]:
-        lineas.append("Motivos: " + "; ".join(r["motivos"]))
+        lineas.append("Motivos: " + "; ".join(_esc(m, html) for m in r["motivos"]))
     if r["desalineado"]:
         lineas.append(
             f"⚠️ La serie no llega a la medianoche anterior; el pronóstico arranca el "
@@ -256,7 +268,7 @@ def _api(token: str, metodo: str, **payload):
 
 def send_telegram(token: str, chat_id: str, text: str):
     return _api(token, "sendMessage", chat_id=chat_id, text=text,
-                disable_web_page_preview=True)
+                parse_mode="HTML", disable_web_page_preview=True)
 
 
 def whoami(token: str):
@@ -317,10 +329,13 @@ def main():
                   f"se pronostica el {target:%d-%m}.")
 
     report = build_report(target, p, sim, bundle, daily)
-    texto = format_message(report)
-    print(texto)
+    print(format_message(report, html=False))
 
     if args.dry_run:
+        if report.get("recomendaciones"):
+            print("\nFuentes:")
+            for h in report["recomendaciones"]:
+                print(f"  - {h['institucion']}, p. {h['pagina']}: {h['url']}")
         print("\n[--dry-run] no se envió nada.")
         return 0
     if not args.token or not args.chat_id:
@@ -328,7 +343,7 @@ def main():
               "Usá --dry-run para probar el mensaje.")
         return 2
 
-    status, data = send_telegram(args.token, args.chat_id, texto)
+    status, data = send_telegram(args.token, args.chat_id, format_message(report, html=True))
     if data.get("ok"):
         print(f"\nEnviado a Telegram (chat {args.chat_id}).")
         return 0

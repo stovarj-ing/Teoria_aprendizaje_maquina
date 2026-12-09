@@ -1,8 +1,8 @@
-"""Sugerencias para el bloque a partir de los documentos oficiales.
+"""Recomendaciones para el bloque a partir de los documentos oficiales.
 
-Recupera los fragmentos más relevantes para el aviso y extrae la parte que
-contiene medidas concretas. La generación es extractiva y con cita: no hay un
-modelo de lenguaje inventando texto, todo lo que sale está en la fuente.
+Cada recomendación sale de un fragmento recuperado y viaja con su fuente y su
+página. La generación es extractiva: no hay un modelo de lenguaje inventando
+medidas. El bot las envía como lista numerada con enlace al documento.
 """
 
 import re
@@ -21,6 +21,25 @@ ACCIONES = [
     "termostato", "horario", "equipos", "luminaria", "climatiz",
 ]
 
+# Verbos que abren una medida
+ACCION_RE = re.compile(
+    r"(?=\b(?:apagar|encender|sustitu|configurar|instalar|realizar|evitar|limpiar|"
+    r"limpieza|programar|regular|controlar|adquirir|usar|mantener|mantenimiento|"
+    r"independizar|aprovechar|sensibilizar|reubicar|separar|revisar|asegurar|comprobar)\b)",
+    re.I,
+)
+MEDIDA_RE = re.compile(
+    r"(apagar|encender|led|sensor|stand by|hibernaci|limpieza|configur|evitar|"
+    r"sustitu|mantenimiento|control|natural|horario|eficiente|bajo consumo)", re.I,
+)
+
+ARTEFACTOS = [
+    "Medidas Acción", "Medidas", "Acción", "Elaboración propia", "Fuente:",
+    "Tipo Administrativas Operativas Mantenimiento", "Tipo Administrativas Operativas",
+    "Sensibilización y Buenas Practicas",
+    "Compra publica sostenible", "MÓDULO 2 GUÍA DE PLANES DE GESTIÓN EFICIENTE DE LA ENERGÍA PARA ENTIDADES PÚBLICAS",
+]
+
 
 def build_query(report: dict) -> str:
     tipo = report.get("tipo", "laboral")
@@ -34,22 +53,6 @@ def build_query(report: dict) -> str:
     return base
 
 
-def _tokens(text: str) -> set[str]:
-    return {t for t in re.findall(r"[a-záéíóúñ]{4,}", text.lower()) if t not in STOP}
-
-
-def _acciones(texto: str) -> int:
-    low = texto.lower()
-    return sum(1 for a in ACCIONES if a in low)
-
-
-ARTEFACTOS = [
-    "Medidas Acción", "Medidas", "Acción", "Elaboración propia", "Fuente:",
-    "Tipo Administrativas Operativas Mantenimiento", "Sensibilización y Buenas Practicas",
-    "Compra publica sostenible", "MÓDULO 2 GUÍA DE PLANES DE GESTIÓN EFICIENTE DE LA ENERGÍA PARA ENTIDADES PÚBLICAS",
-]
-
-
 def _limpiar(texto: str) -> str:
     for a in ARTEFACTOS:
         texto = texto.replace(a, " ")
@@ -57,65 +60,70 @@ def _limpiar(texto: str) -> str:
     return texto.strip(" .;-")
 
 
-def extract_medida(texto: str, max_chars: int = 260) -> str:
-    """Ventana con más densidad de medidas concretas."""
-    pat = re.compile(
-        r"(encender|apagar|sustitu|instalaci|control|sensor|limpieza|program|regular|"
-        r"reduc|aislar|term|led|luminaria|climatiz|configur|evitar)", re.I,
-    )
-    medida = re.compile(
-        r"(apagar|encender|led|sensor|stand by|hibernaci|limpieza|configur|evitar|"
-        r"sustitu|mantenimiento|control|natural|horario)", re.I,
-    )
-    candidatos = []
-    for m in pat.finditer(texto):
-        frag = texto[m.start():m.start() + max_chars]
-        candidatos.append((len(medida.findall(frag)), m.start(), frag))
-    if not candidatos:
-        return _limpiar(texto[:max_chars])
-    candidatos.sort(key=lambda x: (x[0], -x[1]), reverse=True)
-    frag = candidatos[0][2]
-    corte = frag.find(".", 120)
-    if corte > 0:
-        frag = frag[:corte + 1]
-    return _limpiar(frag)
+def _partir_medidas(texto: str, max_chars: int = 200) -> list[str]:
+    t = _limpiar(texto)
+    partes = [p.strip(" .,;-") for p in ACCION_RE.split(t) if len(p.strip()) >= 30]
+    if not partes:
+        return []
+
+    def score(p: str) -> float:
+        return 2 * len(MEDIDA_RE.findall(p)) + min(len(p), 180) / 180
+
+    partes.sort(key=score, reverse=True)
+    out = []
+    for p in partes:
+        p = re.sub(r"\s+", " ", p).strip()
+        corte = p.find(". ", 60)
+        if corte > 0:
+            p = p[:corte + 1]
+        if len(p) > max_chars:
+            p = p[:max_chars].rsplit(" ", 1)[0]
+        if len(p) >= 30 and p not in out:
+            out.append(p)
+    return out
 
 
-def sugerencias(report: dict, k: int = 2) -> list[dict]:
-    """Hasta `k` fragmentos distintos (fuente + página) con una medida concreta."""
+def recomendaciones(report: dict, k: int = 3) -> list[dict]:
+    """Hasta `k` medidas, una por página, cada una con su documento y página."""
     query = build_query(report)
     hits = search(query, k=25)
 
-    # reordena por relevancia léxica + densidad de acciones
     for h in hits:
-        h["rank"] = h["score"] + 0.015 * _acciones(h["texto"])
+        low = h["texto"].lower()
+        h["rank"] = h["score"] + 0.015 * sum(1 for a in ACCIONES if a in low)
     hits.sort(key=lambda h: h["rank"], reverse=True)
 
-    out, vistos = [], set()
+    out, vistos, paginas = [], set(), set()
     for h in hits:
-        clave = (h["source"], h["pagina"])
-        if clave in vistos:
+        pagina = (h["source"], h["pagina"])
+        if pagina in paginas:
             continue
-        medida = extract_medida(h["texto"])
-        if len(medida) < 80:
-            continue
-        vistos.add(clave)
-        out.append({
-            "institucion": h["institucion"],
-            "titulo": h["titulo"],
-            "url": h["url"],
-            "pagina": h["pagina"],
-            "texto": medida,
-        })
+        for medida in _partir_medidas(h["texto"]):
+            clave = medida[:60].lower()
+            if clave in vistos:
+                continue
+            vistos.add(clave)
+            paginas.add(pagina)
+            out.append({
+                "texto": medida,
+                "institucion": h["institucion"],
+                "titulo": h["titulo"],
+                "url": h["url"],
+                "pagina": h["pagina"],
+            })
+            break
         if len(out) == k:
             break
     return out
 
 
-def format_sugerencias(hits: list[dict]) -> str:
+def format_recomendaciones(hits: list[dict], con_url: bool = False) -> str:
     if not hits:
         return ""
-    lineas = ["📚 Medidas documentadas:"]
-    for h in hits:
-        lineas.append(f"• {h['texto']} — {h['institucion']}, p. {h['pagina']}")
+    lineas = []
+    for i, h in enumerate(hits, 1):
+        cita = f"{h['institucion']}, p. {h['pagina']}"
+        if con_url:
+            cita += f": {h['url']}"
+        lineas.append(f"{i}) {h['texto']} ({cita})")
     return "\n".join(lineas)

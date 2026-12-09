@@ -144,7 +144,8 @@ def test_alerta_feriado():
     assert report["nivel"] == "feriado"
     assert "Inmaculada" in msg
     assert "263.3" in msg
-    assert "Medidas documentadas" in msg
+    assert "Recomendaciones (documentos oficiales)" in msg
+    assert "UPME" in msg
 
 
 def test_rag_indice():
@@ -155,15 +156,19 @@ def test_rag_indice():
     assert all(c["url"].startswith("http") and c["pagina"] > 0 for c in chunks[:50])
 
 
-def test_rag_sugerencias():
-    from rag.suggest import sugerencias
+def test_rag_recomendaciones():
+    from rag.suggest import recomendaciones
 
-    hits = sugerencias({"tipo": "laboral", "nivel": "critica", "motivos": []}, k=2)
-    assert len(hits) == 2
+    hits = recomendaciones({"tipo": "laboral", "nivel": "critica", "motivos": []}, k=3)
+    assert len(hits) == 3
+    paginas = set()
     for h in hits:
         assert h["institucion"]
         assert h["pagina"] > 0
-        assert len(h["texto"]) > 80
+        assert h["url"].startswith("http")
+        assert len(h["texto"]) >= 30
+        paginas.add((h["url"], h["pagina"]))
+    assert len(paginas) == 3, "las recomendaciones deben venir de páginas distintas"
 
 
 def test_alerta_dia_normal():

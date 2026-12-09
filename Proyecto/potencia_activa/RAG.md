@@ -22,14 +22,18 @@ suggest   -> arma la consulta según el tipo de aviso, recupera 25 candidatos,
              con más acciones concretas
 ```
 
-Cada sugerencia sale como:
+Cada recomendación sale como una lista numerada, con la fuente enlazada:
 
 ```text
-📚 Medidas documentadas:
-• Limpieza periódica de equipos ofimáticos … Encender y apagar equipos solo cuando se vayan a usar … — UPME, p. 39
+📚 Recomendaciones (documentos oficiales):
+1) Configurar los equipos ofimáticos en modos stand by e hibernación (UPME, p. 39)
+2) Sistemas de control de iluminación (sensores fotoeléctricos) … (UPME, p. 37)
+3) Establecer horarios de operación del aire acondicionado … (UPME, p. 38)
+
+Acción inmediata: verificar equipos que queden encendidos.
 ```
 
-La cita incluye institución y página, y el texto está en la fuente. No hay resumen libre.
+En Telegram la cita es un enlace al PDF en la página citada (se envía con `parse_mode=HTML`). En el dashboard el enlace abre la fuente. La cita incluye institución y página, y el texto está en la fuente: no hay resumen libre.
 
 ## Por qué extractivo
 
