@@ -185,16 +185,15 @@ def layout(fig: go.Figure, y_title: str, height: int = 420) -> go.Figure:
     return fig
 
 
-def fig_24h(hist: pd.Series, fc: pd.DataFrame, sigma: float,
+def fig_24h(hist: pd.Series, fc: pd.DataFrame,
             sim: pd.Series | None = None) -> go.Figure:
-    band = 1.2816 * sigma  # banda del 80 %
     fig = go.Figure()
     fig.add_trace(go.Scatter(
-        x=fc["target"], y=fc["P_hat"] + band, mode="lines",
+        x=fc["target"], y=fc["upper"], mode="lines",
         line=dict(width=0), hoverinfo="skip", showlegend=False,
     ))
     fig.add_trace(go.Scatter(
-        x=fc["target"], y=fc["P_hat"] - band, mode="lines",
+        x=fc["target"], y=fc["lower"], mode="lines",
         fill="tonexty", fillcolor=C_BAND, line=dict(width=0),
         name="Banda 80 %", hoverinfo="skip",
     ))
@@ -507,7 +506,11 @@ with tab_24:
             delta_color="inverse",
         )
     else:
-        c4.metric("Banda 80 %", f"±{1.2816 * stats['sigma']:.2f} kW")
+        sig_pico = float(fc.loc[fc["P_hat"].idxmax(), "sigma"])
+        c4.metric(
+            "Banda en el pico", f"±{1.2816 * sig_pico:.2f} kW",
+            help="σ de la hora del pico. A la noche la banda es más angosta.",
+        )
 
     st.caption(f"Origen: {origen_txt}. Ventana: {primera:%d-%m %H:%M} → {ultima:%d-%m %H:%M}.")
 
@@ -519,7 +522,7 @@ with tab_24:
             f"No hay datos entre el {last_data:%d-%m-%Y %H:%M} y el inicio del pronóstico. "
             "Se muestra solo la curva proyectada, calculada con la climatología."
         )
-    fig = fig_24h(hist_plot, fc, stats["sigma"],
+    fig = fig_24h(hist_plot, fc,
                   h.loc[hist_plot.index, "sintetico"] if len(hist_plot) else None)
     if tiene_real:
         fig.add_trace(go.Scatter(
@@ -804,8 +807,9 @@ energía diaria es la suma de las 24 horas y se expresa en kWh.
 """
     )
     st.info(
-        "La banda del gráfico de 24 h es empírica: ±1,28σ del error horario rolling, "
-        "equivalente a un 80 % bajo supuesto normal. No es un intervalo garantizado.",
+        "La banda usa **σ por hora** (encogida hacia la global) del error rolling: "
+        "se achica a la noche y se abre en el pico. Es un 80 % empírico, no un "
+        "intervalo garantizado.",
         icon="📐",
     )
 

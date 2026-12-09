@@ -148,7 +148,7 @@ pico:       P_max y h*
 validación: backtest rolling día por día
 ```
 
-El dashboard es la salida para el usuario. No calcula nada nuevo: lee la serie corregida y el bundle, llama a `forecast_day` (o `forecast_holiday` si el día es feriado) y presenta la curva, la energía, el pico y el error histórico. La banda del 80 % sale del error horario rolling fuera de muestra.
+El dashboard es la salida para el usuario. No calcula nada nuevo: lee la serie corregida y el bundle, llama a `forecast_day` (o `forecast_holiday` si el día es feriado) y presenta la curva, la energía, el pico y el error histórico. La banda del 80 % sale del error rolling fuera de muestra, con una σ por hora que se encoge hacia la global.
 
 ---
 

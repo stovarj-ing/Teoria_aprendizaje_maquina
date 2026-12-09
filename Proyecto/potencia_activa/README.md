@@ -285,6 +285,7 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/tables/01_metricas_folds_corregido.csv` | MAE/RMSE por fold corregido |
 | `reports/tables/01_resumen_corregido.csv` | Resumen 24 h corregido |
 | `reports/tables/01_backtest_diario_24h.csv` | Backtest rolling diario del 24 h |
+| `reports/tables/01_banda_horaria.csv` | σ y banda del 80 % por hora |
 | `models/pronostico_24h_corregido.joblib` | Bundle 24 h: climatología corregida |
 | `analysis/build_corrected_series.py` | Corrige el P viejo y une el tramo nuevo |
 | `analysis/retrain_corrected_24h.py` | Reentrena el 24 h corregido |
@@ -396,7 +397,7 @@ La fecha del panel lateral manda en la pestaña de 24 h. Si la fecha es un feria
 Decisiones de la interfaz:
 
 - **Unidades explícitas.** Las curvas están en kW; la energía diaria en kWh.
-- **Banda honesta.** El ancho de la banda sale del error horario rolling fuera de muestra, no del ajuste in-sample.
+- **Banda honesta.** El ancho sale del error rolling fuera de muestra y **varía por hora**: se achica de noche y se abre en el pico. No usa el ajuste in-sample.
 - **Sin fuga temporal.** El backtest de la pestaña de validación pronostica cada día solo con historia anterior.
 - **Trazabilidad.** Cada vista permite descargar su tabla en CSV y el pie muestra el último dato usado.
 - **Evidencia a la vista.** La pestaña de análisis muestra por qué el clima no entra al modelo y por qué el feriado sí, sin salir de la app.

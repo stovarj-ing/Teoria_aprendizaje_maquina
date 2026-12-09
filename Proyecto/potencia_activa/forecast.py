@@ -88,12 +88,20 @@ def forecast_day(history: pd.Series, bundle: dict, ocupacion=None) -> pd.DataFra
     # En feriado no se usa el residuo: el perfil de fin de semana es el prior.
     resid = np.where(X["feriado"].values, 0.0, resid)
     out = pd.DataFrame({
-        "target": [origin + pd.Timedelta(hours=k) for k in range(1, 25)],
+        "target": targets,
         "P_hat": clim + resid,
         "P_clim": clim,
         "resid_hat": resid,
         "feriado": X["feriado"].values,
     })
+    if "sigma_h" in bundle:
+        sig = out["target"].dt.hour.map(bundle["sigma_h"]).astype(float)
+        fallback_sig = float(bundle.get("sigma_global", 0.25))
+        sig = sig.fillna(fallback_sig)
+        z = float(bundle.get("z80", 1.2816))
+        out["sigma"] = sig.values
+        out["lower"] = out["P_hat"] - z * sig.values
+        out["upper"] = out["P_hat"] + z * sig.values
     out["hora"] = out["target"].dt.strftime("%H:%M")
     return out
 
@@ -119,7 +127,15 @@ def forecast_holiday(date, bundle: dict) -> pd.DataFrame:
             "hora": target.strftime("%H:%M"),
             "feriado": True,
         })
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    if "sigma_h" in bundle:
+        sig = out["target"].dt.hour.map(bundle["sigma_h"]).astype(float)
+        sig = sig.fillna(float(bundle.get("sigma_global", 0.25)))
+        z = float(bundle.get("z80", 1.2816))
+        out["sigma"] = sig.values
+        out["lower"] = out["P_hat"] - z * sig.values
+        out["upper"] = out["P_hat"] + z * sig.values
+    return out
 
 
 def summary_forecast(fc: pd.DataFrame) -> dict:

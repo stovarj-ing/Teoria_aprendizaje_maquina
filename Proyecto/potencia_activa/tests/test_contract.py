@@ -79,12 +79,21 @@ def test_forecast_day_24_horas(serie, bundle):
     fc = forecast_day(hist, bundle)
 
     assert len(fc) == 24
-    for col in ("target", "P_hat", "P_clim", "resid_hat", "feriado", "hora"):
+    for col in ("target", "P_hat", "P_clim", "resid_hat", "feriado", "hora",
+                "sigma", "lower", "upper"):
         assert col in fc.columns
     assert fc["target"].min() == pd.Timestamp("2026-11-29 00:00", tz=TZ)
     assert fc["target"].max() == pd.Timestamp("2026-11-29 23:00", tz=TZ)
     assert not fc["feriado"].any()
     assert fc["P_hat"].notna().all()
+    assert (fc["lower"] < fc["P_hat"]).all()
+    assert (fc["P_hat"] < fc["upper"]).all()
+
+
+def test_banda_por_hora_no_es_plana(bundle):
+    sigma = bundle["sigma_h"]
+    assert sigma.index.min() == 0 and sigma.index.max() == 23
+    assert sigma.loc[3] < sigma.loc[17], "la noche debe tener menos error que el pico"
 
 
 def test_forecast_day_exige_historia(serie, bundle):

@@ -104,7 +104,57 @@ bundle = {
     "usa_ocupacion": True,
     "tipo": "hibrido_gbm_ocupacion",
 }
+
+# ------------------------------------------------------------------ banda horaria
+# Residuos rolling día por día con el bundle ya entrenado. La varianza por hora
+# se encoge hacia la global porque con ~33 muestras por hora es inestable.
+from forecast import forecast_day  # noqa: E402
+
+TZ = "America/Bogota"
+SIMULADA = ROOT / "data" / "processed" / "potencia_horaria_simulada.csv"
+fuente = SIMULADA if SIMULADA.exists() else ROOT / "data" / "processed" / "potencia_horaria_corregida.csv"
+serie = pd.read_csv(fuente, index_col=0)
+serie.index = pd.to_datetime(serie.index, utc=True).tz_convert(TZ)
+p = serie["P"].sort_index()
+
+dias = sorted(set(p.dropna().index.normalize()))
+errores = []
+for dia in dias:
+    act = p.loc[dia: dia + pd.Timedelta(hours=23)].dropna()
+    hist = p.loc[: dia - pd.Timedelta(hours=1)].dropna()
+    if len(act) < 24 or len(hist) < 24:
+        continue
+    fc = forecast_day(hist, bundle).set_index("target")["P_hat"]
+    e = (act - fc.reindex(act.index)).dropna()
+    if len(e) == 24:
+        errores.append(pd.DataFrame({"hora": e.index.hour, "err": e.values}))
+
+e = pd.concat(errores)
+sigma_global = float(e["err"].std(ddof=1))
+K = 10.0
+sig = {}
+for hora, g in e.groupby("hora")["err"]:
+    n = len(g)
+    v = float(g.var(ddof=1)) if n > 1 else sigma_global ** 2
+    sig[hora] = float(np.sqrt((n * v + K * sigma_global ** 2) / (n + K)))
+
+bundle["sigma_h"] = pd.Series(sig).sort_index()
+bundle["sigma_global"] = sigma_global
+bundle["z80"] = 1.2816
+bundle["banda"] = "sigma_h encogida (k=10), z=1.2816"
+
+TAB = ROOT / "reports" / "tables"
+TAB.mkdir(parents=True, exist_ok=True)
+tabla = pd.DataFrame({
+    "hora": bundle["sigma_h"].index,
+    "sigma_kw": bundle["sigma_h"].values,
+    "banda_80_kw": bundle["sigma_h"].values * bundle["z80"],
+})
+tabla.to_csv(TAB / "01_banda_horaria.csv", index=False)
+
 joblib.dump(bundle, OUT / "pronostico_24h_corregido.joblib")
 print("Guardado en", OUT / "pronostico_24h_corregido.joblib")
 print("Celdas:", len(clim), "| fallback:", round(fallback, 3), "kW | GBM residual con ocupación")
 print("Features:", len(features))
+print(f"Banda por hora: sigma {bundle['sigma_h'].min():.3f} a {bundle['sigma_h'].max():.3f} kW "
+      f"(global {sigma_global:.3f})")

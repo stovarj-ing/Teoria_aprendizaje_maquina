@@ -330,6 +330,8 @@ print(summary_forecast(fc))"""),
 
     CODE("""real29 = p.loc["2026-11-29":"2026-11-29 23:00"].dropna()
 fig, ax = plt.subplots()
+ax.fill_between(fc["target"], fc["lower"], fc["upper"], color="#2563eb", alpha=0.12,
+                label="Banda 80 %")
 ax.plot(real29.index, real29.values, color="#0f172a", lw=2, label="Real")
 ax.plot(fc["target"], fc["P_hat"], color="#2563eb", lw=2.2, label="Pronóstico")
 ax.plot(fc["target"], fc["P_clim"], color="#94a3b8", ls=":", lw=1.4, label="Climatología")
@@ -341,7 +343,8 @@ plt.show()
 
 err = summary_forecast(fc)["energia_kwh"] - real29.sum()
 print(f"Energía: {summary_forecast(fc)['energia_kwh']:.1f} kWh vs {real29.sum():.1f} real "
-      f"({err:+.2f} kWh)")"""),
+      f"({err:+.2f} kWh)")
+print(f"Sigma por hora: {fc['sigma'].min():.2f} a {fc['sigma'].max():.2f} kW")"""),
 
     MD(r"""### Regla de feriado
 
@@ -414,7 +417,7 @@ Importancia por permutación en el fold 5. Los modelos directos se apoyan en la 
 - **25 días completos y un solo feriado.** La climatología tiene ~25 muestras por celda laboral y ~7 por celda de fin de semana. Es un MVP metodológico, no un modelo de producción.
 - **El clima no entra.** Se probó y no aporta; la carga es de ocupación.
 - **El pico no está garantizado.** El modelo predice la curva media, no el máximo.
-- **La banda es empírica.** ±1,28σ del error horario rolling, no un intervalo con garantía.
+- **La banda es empírica por hora.** σ(hora) encogida hacia la global: se achica de noche y se abre en el pico. No es un intervalo garantizado.
 - **La prueba prospectiva del 8-12** está definida y pendiente de datos reales.
 
 **Para consolidar:** más meses de serie continua, un modelo de cuantiles para el intervalo y la prueba prospectiva del 8-12.

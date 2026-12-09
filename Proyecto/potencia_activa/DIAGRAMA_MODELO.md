@@ -207,13 +207,13 @@ P_max = max_h y_hat(t0+h)
 h*    = argmax_h y_hat(t0+h)
 ```
 
-**Banda del 80 %:**
+**Banda del 80 % (por hora):**
 
 ```text
-[ y_hat - 1.28 s,  y_hat + 1.28 s ]
+[ y_hat - 1.28 s(h),  y_hat + 1.28 s(h) ]
 ```
 
-donde `s` es la desviación del error horario rolling fuera de muestra. No son cuantiles del ajuste in-sample.
+donde `s(h)` es la desviación del error rolling en la hora `h`, encogida hacia la global porque hay ~33 muestras por hora. Se achica de noche (≈0,14 kW) y se abre en el pico (≈0,50 kW).
 
 **Anomalía (después del hecho):**
 
