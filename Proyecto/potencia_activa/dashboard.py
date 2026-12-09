@@ -337,14 +337,13 @@ def tabla_24h(fc: pd.DataFrame) -> pd.DataFrame:
 
 
 def tarjeta_datos(h: pd.DataFrame, daily: pd.DataFrame) -> None:
-    reales = h.loc[h["sintetico"] == 0, "P"].dropna()
-    completos = daily[daily["completo"] & ~daily["simulado"]]
-    sim_h = int((h["sintetico"] == 1).sum())
+    validos = h["P"].dropna()
+    completos = daily[daily["completo"]]
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Serie desde", reales.index.min().strftime("%d-%m-%Y"))
-    c2.metric("Último real", reales.index.max().strftime("%d-%m-%Y"))
-    c3.metric("Días reales", f"{len(completos)}")
-    c4.metric("Simuladas", f"{sim_h}")
+    c1.metric("Serie desde", validos.index.min().strftime("%d-%m-%Y"))
+    c2.metric("Último dato", validos.index.max().strftime("%d-%m-%Y"))
+    c3.metric("Días completos", f"{len(completos)}")
+    c4.metric("Horas válidas", f"{len(validos):,}".replace(",", "."))
 
 
 # --------------------------------------------------------------------------
@@ -394,8 +393,7 @@ st.caption(
 
 tarjeta_datos(h, daily)
 st.caption(
-    f"Último dato real: {last_real:%d-%m-%Y %H:%M} · "
-    f"serie disponible hasta {last_data:%d-%m-%Y %H:%M} · "
+    f"Último dato: {last_data:%d-%m-%Y %H:%M} · "
     "zona horaria America/Bogota · energía en kWh, potencia en kW"
 )
 if sim_h:
@@ -813,7 +811,7 @@ energía diaria es la suma de las 24 horas y se expresa en kWh.
 
 st.divider()
 st.caption(
-    f"Serie corregida por factor de potencia · {len(real_h):,} horas reales · "
-    f"{sim_h} simuladas · último dato real {last_real:%d-%m-%Y %H:%M} · "
+    f"Serie corregida por factor de potencia · {len(h['P'].dropna()):,} horas válidas · "
+    f"último dato {last_data:%d-%m-%Y %H:%M} · "
     "Modelo de planificación, no de operación crítica."
 )

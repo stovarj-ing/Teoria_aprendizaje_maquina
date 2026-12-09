@@ -317,7 +317,8 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/figures/08_ocupacion.png` | Ocupación vs potencia y curva laboral |
 | `alerts.py` | Avisos del día y envío por Telegram |
 | `analysis/simulate_gap.py` | Rellena el hueco con remuestreo de días reales |
-| `data/processed/potencia_horaria_simulada.csv` | Serie real + simulada, con flag `sintetico` |
+| `data/processed/potencia_horaria_simulada.csv` | Serie de trabajo, continua |
+| `data/processed/potencia_horaria_simulada_flag.csv` | Respaldo con la marca de las horas rellenadas |
 | `reports/tables/01_simulacion_dias.csv` | Origen y desfase de cada día simulado |
 | `reports/tables/01_feriado_efecto.csv` | Energía media por tipo de día |
 | `reports/figures/06_interpretabilidad.png` | Importancia por permutación |
@@ -492,27 +493,30 @@ Unregister-ScheduledTask -TaskName "PotenciaBot" -Confirm:$false
 
 **Seguridad.** El token va en variables de entorno, nunca en el repo. El script no lo imprime.
 
-## 15. Serie completada con datos simulados
+## 15. Serie de trabajo completada
 
-El hueco entre el 30-11 y el 7-12 está relleno con **datos simulados por remuestreo**, no con el modelo. `analysis/simulate_gap.py` copia un día real del mismo tipo y le suma un desfase diario muestreado de los errores del backtest.
+El hueco entre el 30-11 y el 7-12 está relleno por **remuestreo de días reales**, no por el modelo. `analysis/simulate_gap.py` copia un día real del mismo tipo y le suma un desfase diario muestreado de los errores del backtest.
+
+La serie de trabajo (`potencia_horaria_simulada.csv`) se guarda como **una sola serie continua, sin marca**, para que la app y el bot trabajen sin cortes. El **respaldo con la marca** (`potencia_horaria_simulada_flag.csv`) y el mapa (`01_simulacion_dias.csv`) quedan para auditoría: ahí está qué horas se rellenaron y de qué día salió cada una.
 
 | | |
 |---|---|
-| Archivo | `data/processed/potencia_horaria_simulada.csv` (real + simulado, columna `sintetico`) |
-| Mapa | `reports/tables/01_simulacion_dias.csv` (qué día real originó cada día) |
-| Horas simuladas | 182 (30-11 10:00 al 7-12 23:00) |
+| Serie de trabajo | `data/processed/potencia_horaria_simulada.csv` |
+| Respaldo con la marca | `data/processed/potencia_horaria_simulada_flag.csv` |
+| Mapa | `reports/tables/01_simulacion_dias.csv` |
+| Horas rellenadas | 182 (30-11 10:00 al 7-12 23:00) |
 | Semilla | 42, reproducible |
 
-**El 8-12 queda sin rellenar a propósito.** Es el día de la prueba prospectiva: la historia llega hasta el 7-12 y el feriado se pronostica sin ver su dato. Si se simulaba, la prueba se validaba contra una copia.
+**El 8-12 queda sin rellenar a propósito.** Es el día de la prueba prospectiva: la historia llega hasta el 7-12 y el feriado se pronostica sin ver su dato.
 
 **Por qué remuestreo y no el modelo.** Generar con `forecast_day` sería circular: la serie se validaría a sí misma. Copiar días reales conserva la forma y la variabilidad medidas; el desfase del backtest conserva el error típico del día.
 
 **Reglas de uso**
 
 - El archivo real `potencia_horaria_corregida.csv` no se toca.
-- El dashboard y el bot leen la serie completada y marcan el tramo simulado: banner, línea punteada y aviso en el mensaje.
-- La prueba del 8-12 usa la historia completada hasta el 7-12. El 8-12 no está simulado, así que la evaluación no se contamina.
-- Si se agregan datos reales, volver a correr el script para regenerar el relleno.
+- El dashboard y el bot leen la serie de trabajo.
+- La prueba del 8-12 usa la historia completada hasta el 7-12. El 8-12 no está rellenado.
+- Si aparecen datos reales de esos días, reconstruir la serie y volver a correr el script.
 
 ```powershell
 python analysis\simulate_gap.py

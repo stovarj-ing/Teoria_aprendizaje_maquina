@@ -162,13 +162,21 @@ def test_umbrales_por_tipo():
 # Serie simulada
 # --------------------------------------------------------------------------
 
-def test_serie_simulada_marcada():
+def test_serie_de_trabajo_y_respaldo():
     if not SIMULADA.exists():
-        pytest.skip("no hay serie simulada")
+        pytest.skip("no hay serie completada")
 
-    sim = pd.read_csv(SIMULADA, index_col=0)
-    assert "sintetico" in sim.columns
-    assert int(sim["sintetico"].sum()) > 0
+    trabajo = pd.read_csv(SIMULADA, index_col=0)
+    trabajo.index = pd.to_datetime(trabajo.index, utc=True).tz_convert(TZ)
+    assert "sintetico" not in trabajo.columns
+    assert trabajo.index.max() == pd.Timestamp("2026-12-07 23:00", tz=TZ)
+    cola = trabajo.loc["2026-11-30 10:00":]
+    assert cola["P"].notna().all(), "el tramo rellenado no debe tener huecos"
+
+    respaldo = ROOT / "data" / "processed" / "potencia_horaria_simulada_flag.csv"
+    if respaldo.exists():
+        b = pd.read_csv(respaldo, index_col=0)
+        assert int(b["sintetico"].sum()) == 182
 
     real = pd.read_csv(HOURLY, index_col=0)
-    assert "sintetico" not in real.columns, "la serie real no debe tener el flag"
+    assert "sintetico" not in real.columns

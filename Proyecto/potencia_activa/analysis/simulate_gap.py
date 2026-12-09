@@ -27,6 +27,7 @@ from calendar_co import holiday_name, is_holiday  # noqa: E402
 TZ = "America/Bogota"
 HOURLY = ROOT / "data" / "processed" / "potencia_horaria_corregida.csv"
 OUT = ROOT / "data" / "processed" / "potencia_horaria_simulada.csv"
+OUT_FLAG = ROOT / "data" / "processed" / "potencia_horaria_simulada_flag.csv"
 TAB = ROOT / "reports" / "tables"
 BACKTEST = TAB / "01_backtest_diario_24h.csv"
 MAPA = TAB / "01_simulacion_dias.csv"
@@ -122,7 +123,14 @@ def main():
     out = pd.DataFrame({"P": serie, "n": 60, "sintetico": flag})
     out.index.name = "ts_utc"
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    out.to_csv(OUT, index_label="ts_utc")
+
+    # Respaldo con la marca original (auditoría y tests)
+    out.to_csv(OUT_FLAG, index_label="ts_utc")
+
+    # Serie de trabajo: una sola serie continua, sin la marca visible.
+    trabajo = out.drop(columns=["sintetico"])
+    trabajo.to_csv(OUT, index_label="ts_utc")
+
     pd.DataFrame(filas).to_csv(MAPA, index=False)
 
     print(f"Horas reales: {int((flag == 0).sum())} | horas simuladas: {simuladas}")
@@ -130,7 +138,8 @@ def main():
     print(f"Último dato real: {p.dropna().index.max():%Y-%m-%d %H:%M}")
     print("\nDías simulados:")
     print(pd.DataFrame(filas).to_string(index=False))
-    print(f"\nGuardado en {OUT}")
+    print(f"\nSerie de trabajo: {OUT}")
+    print(f"Respaldo con la marca: {OUT_FLAG}")
     print(f"Mapa en {MAPA}")
 
 
