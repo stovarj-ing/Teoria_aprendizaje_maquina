@@ -74,21 +74,21 @@ def main():
             "mae_test": float(np.mean(np.abs(err))),
             "r2_test": 1 - ss_res / ss_tot,
             "mape_%": mape,
-            "exactitud_%": 100 - mape,
-            "horas_dentro_0_5_%": float(np.mean(np.abs(err) <= 0.5) * 100),
+            "dentro_0_1_%": float(np.mean(np.abs(err) <= 0.1) * 100),
+            "dentro_0_25_%": float(np.mean(np.abs(err) <= 0.25) * 100),
+            "dentro_0_5_%": float(np.mean(np.abs(err) <= 0.5) * 100),
+            "dentro_1_0_%": float(np.mean(np.abs(err) <= 1.0) * 100),
         })
 
     res = pd.DataFrame(filas)
     res.to_csv(TAB / "01_loss_accuracy.csv", index=False)
     print(res.round(4).to_string(index=False))
+    cols = ["loss_train_mse", "loss_test_mse", "rmse_test", "mae_test", "r2_test",
+            "mape_%", "dentro_0_1_%", "dentro_0_25_%", "dentro_0_5_%", "dentro_1_0_%"]
     print("\nResumen (mediana de 5 folds):")
-    print(res[["loss_train_mse", "loss_test_mse", "rmse_test", "mae_test",
-               "r2_test", "mape_%", "exactitud_%", "horas_dentro_0_5_%"]]
-          .median().round(4).to_string())
+    print(res[cols].median().round(4).to_string())
     print("\nResumen (media de 5 folds):")
-    print(res[["loss_train_mse", "loss_test_mse", "rmse_test", "mae_test",
-               "r2_test", "mape_%", "exactitud_%", "horas_dentro_0_5_%"]]
-          .mean().round(4).to_string())
+    print(res[cols].mean().round(4).to_string())
 
 
 if __name__ == "__main__":

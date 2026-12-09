@@ -25,7 +25,8 @@ y_hat(h) = c(h, tipo de día) + g(x_h)
 | Banda del 80 % | σ por hora: **0,14 kW** de noche, **0,50 kW** a las 17:00 |
 | Índice de consumo esperado | r = 0,927, **86 %** de la varianza |
 | R² fuera de muestra (5 folds) | **0,861** |
-| Exactitud (100 − MAPE) | **98,1 %** |
+| Horas dentro de ±0,5 kW | **86,4 %** |
+| Horas dentro de ±1,0 kW | **99,8 %** |
 | Loss de test (MSE de la predicción) | 0,128 |
 
 ## Variables exógenas

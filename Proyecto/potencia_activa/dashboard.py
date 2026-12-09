@@ -1295,15 +1295,36 @@ energía diaria es la suma de las 24 horas y se expresa en kWh.
 | MAE | {med['mae_test']:.3f} kW |
 | R² | {med['r2_test']:.3f} |
 | MAPE | {med['mape_%']:.2f} % |
-| **Exactitud (100 − MAPE)** | **{med['exactitud_%']:.1f} %** |
-| Horas con error ≤ 0,5 kW | {med['horas_dentro_0_5_%']:.1f} % |
 """
         )
         st.caption(
             "El modelo es de regresión: no hay exactitud de clasificación. Se reporta R² "
-            "(varianza explicada) y 100 − MAPE (nivel acertado). El GBM minimiza el error "
-            "cuadrático del residuo; la loss de test es la de la predicción final fuera de "
-            "muestra. La brecha train/test es esperable con filas solapadas: lo que manda es la de test."
+            "(varianza explicada) y MAPE (error relativo). La exactitud depende de la "
+            "tolerancia que se acepte: está abajo. El GBM minimiza el error cuadrático del "
+            "residuo; la loss de test es la de la predicción final fuera de muestra."
+        )
+
+        st.markdown("**Exactitud por tolerancia**")
+        tol = pd.DataFrame({
+            "Tolerancia": ["±0,1 kW", "±0,25 kW", "±0,5 kW", "±1,0 kW"],
+            "Horas dentro": [med["dentro_0_1_%"], med["dentro_0_25_%"],
+                             med["dentro_0_5_%"], med["dentro_1_0_%"]],
+        })
+        fig = go.Figure(go.Bar(
+            x=tol["Tolerancia"], y=tol["Horas dentro"],
+            marker=dict(color=["#cbd5e1", "#93c5fd", C_FC, "#1e40af"], cornerradius=4),
+            text=[f"{v:.1f} %" for v in tol["Horas dentro"]], textposition="outside",
+            hovertemplate="%{x}: %{y:.1f} % de las horas<extra></extra>",
+        ))
+        fig = layout(fig, "% de horas dentro de la tolerancia", height=340)
+        fig.update_yaxes(rangemode="tozero", range=[0, 108])
+        fig.update_xaxes(title_text="Tolerancia del error absoluto")
+        st.plotly_chart(fig, theme=None)
+        st.caption(
+            "No hay una exactitud única: depende de cuánto error se tolere. El "
+            f"{med['dentro_0_5_%']:.0f} % de las horas queda dentro de medio kW y el "
+            f"{med['dentro_1_0_%']:.0f} % dentro de uno. Para la energía del día, el error "
+            "mediano es 0,43 %."
         )
 
     st.subheader("Comparación con otros modelos")
