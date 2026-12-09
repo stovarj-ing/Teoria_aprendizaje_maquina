@@ -27,6 +27,7 @@ if ((Test-Path $vieja) -and (Test-Path $txt1) -and (Test-Path $txt2)) {
 
 Paso "2. Relleno del hueco" "python analysis\simulate_gap.py"
 Paso "3. Bundle 24 h (climatología + GBM + ocupación + banda)" "python analysis\build_corrected_24h_bundle.py"
+Paso "3b. Dataset supervisado completo" "python analysis\export_dataset.py"
 Paso "4. Backtest rolling diario" "python analysis\backtest_daily_rolling.py"
 
 if ($Full) {

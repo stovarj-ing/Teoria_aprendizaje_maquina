@@ -288,6 +288,8 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/tables/01_resumen_corregido.csv` | Resumen 24 h corregido |
 | `reports/tables/01_backtest_diario_24h.csv` | Backtest rolling diario del 24 h |
 | `reports/tables/01_banda_horaria.csv` | σ y banda del 80 % por hora |
+| `reports/tables/01_dataset_24h.csv` | Dataset supervisado completo: 14.878 filas con las 27 features |
+| `reports/tables/01_dataset_24h_diccionario.csv` | Diccionario de columnas del dataset |
 | `models/pronostico_24h_corregido.joblib` | Bundle 24 h: climatología corregida |
 | `analysis/build_corrected_series.py` | Corrige el P viejo y une el tramo nuevo |
 | `analysis/retrain_corrected_24h.py` | Reentrena el 24 h corregido |

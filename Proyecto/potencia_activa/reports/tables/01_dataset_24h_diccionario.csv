@@ -1,0 +1,36 @@
+columna,tipo,descripcion
+origin,datetime,hora de origen t0 desde la que se pronostica
+target,datetime,hora objetivo t0 + k
+origin_day,date,día del origen (clave de los folds)
+horizon,float,"horizonte k, de 1 a 24 horas"
+y,float,"potencia observada en la hora objetivo (kW), el target"
+P_origin,float,potencia en el origen (kW)
+lag1,float,potencia 1 h antes del origen
+lag24,float,potencia 24 h antes del origen
+lag168,float,potencia 168 h antes del origen
+roll3,float,media móvil de 3 h hasta el origen
+roll6,float,media móvil de 6 h hasta el origen
+roll24,float,media móvil de 24 h hasta el origen
+std24,float,desviación de las últimas 24 h hasta el origen
+prev_day,float,potencia en la hora objetivo del día anterior (t0+h-24)
+prev_week,float,potencia en la hora objetivo de la semana anterior (t0+h-168)
+target_hour,float,hora del día objetivo (0-23)
+target_dow,float,día de la semana objetivo (0 lunes - 6 domingo)
+target_weekend,float,1 si el objetivo es sábado o domingo
+origin_hour,float,hora del día del origen
+origin_dow,float,día de la semana del origen
+hour_sin1,float,
+hour_cos1,float,
+hour_sin2,float,
+hour_cos2,float,
+hour_sin3,float,
+hour_cos3,float,
+dow_sin,float,
+dow_cos,float,
+ocupacion_total_s1,float,ocupación programada total (salas + oficinas)
+salas_s1_programadas,float,número de salas con clase programada en esa hora
+oficinas_activas,float,oficinas activas en esa hora (0 a 4)
+feriado,float,1 si el objetivo es festivo (informativo; el modelo lo usa en la regla)
+weekend_prod,float,1 si el objetivo es fin de semana o feriado (celda de climatología)
+clim,float,"climatología de la celda (hora, weekend_prod)"
+resid,float,"y − clim, lo que predice el GBM"
