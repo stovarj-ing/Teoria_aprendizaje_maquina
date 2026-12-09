@@ -13,3 +13,6 @@ __pycache__/
 
 # Raw measurement data (not published)
 *.zip
+
+# RAG: PDFs descargados (el indice si se versiona)
+rag/cache/

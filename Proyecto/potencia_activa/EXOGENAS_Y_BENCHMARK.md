@@ -185,9 +185,11 @@ Todos reciben `feriado` como feature explícita. El híbrido y los residuales he
 
 ## 7. Interpretabilidad
 
-### 5.1 Importancia por permutación (fold 5)
+Aumento de MAE al barajar cada feature. Sirve para saber **qué usa el modelo**, no para mejorarlo.
 
-Aumento de MAE al barajar cada feature. En el híbrido se permuta el **GBM del residuo**; la climatología no aparece porque es un offset, no una feature.
+### 7.1 Importancia por permutación (benchmark, fold 5)
+
+En el híbrido se permuta el **GBM del residuo**; la climatología no aparece porque es un offset, no una feature.
 
 | Feature | Híbrido | RF directo | XGB directo |
 |---|---:|---:|---:|
@@ -200,7 +202,7 @@ Aumento de MAE al barajar cada feature. En el híbrido se permuta el **GBM del r
 | `target_hour` | 0,007 | 0,003 | 0,000 |
 | `std24` | 0,003 | 0,000 | 0,000 |
 
-### 5.2 SHAP del XGBoost directo
+### 7.2 SHAP del XGBoost directo
 
 | Feature | \|SHAP\| medio (kW) |
 |---|---:|
@@ -215,15 +217,36 @@ Aumento de MAE al barajar cada feature. En el híbrido se permuta el **GBM del r
 
 Coincide con la permutación: hora, día de la semana y la semana anterior. `feriado` aparece octavo, con poco peso, porque el modelo solo vio un feriado.
 
-### 5.3 Qué nos dice
+### 7.3 El GBM del bundle desplegado (con ocupación)
+
+Mismo ejercicio sobre el modelo que realmente se usa: GBM entrenado con los folds 1-4, permutado sobre el fold 5 (fuera de muestra). MAE base 0,286 kW.
+
+| Feature | Aumento de MAE (kW) |
+|---|---:|
+| `prev_day` | 0,0098 |
+| `prev_week` | 0,0074 |
+| `hour_cos1` | 0,0063 |
+| `oficinas_activas` | 0,0051 |
+| `target_dow` | 0,0025 |
+| `target_hour` | 0,0016 |
+| `hour_sin2` | 0,0016 |
+| `hour_sin3` | 0,0011 |
+| `salas_s1_programadas` | **−0,0060** |
+| `ocupacion_total_s1` | **−0,0098** |
+
+**Lectura.** El modelo desplegado sigue apoyándose en la persistencia (`prev_day`, `prev_week`) y en algo de hora. La ocupación es mixta: `oficinas_activas` suma, pero `salas_s1_programadas` y `ocupacion_total_s1` restan. No es un error: el horario es semanal y la climatología ya lo codifica, así que las features de ocupación son **colineales con el calendario** y, en una semana normal, barajarlas no empeora el MAE. La ocupación aporta en las excepciones (pruebas, reservas), no en la rutina. Eso explica por qué la ganancia de MAE fue de solo 0,01 kW y por qué igual la dejamos: portabilidad y eventos.
+
+### 7.4 Qué nos dice
 
 - **Los modelos directos son, en la práctica, un calendario.** `hour_cos1` + `target_dow` + `prev_week` explican casi todo. Aprenden la forma del día desde cero.
-- **El híbrido delega la forma a la climatología y usa el GBM para el nivel.** Su feature dominante es `prev_day` (0,027), no la hora. Eso es exactamente el diseño: `c(h,w)` pone el perfil y `g(x)` corrige el nivel reciente.
+- **El híbrido delega la forma a la climatología y usa el GBM para el nivel.** Su feature dominante es `prev_day`, no la hora. Eso es exactamente el diseño: `c(h,w)` pone el perfil y `g(x)` corrige el nivel reciente.
 - **El clima no aparece en ningún top.** Ni temperatura, ni radiación, ni humedad. Es la contracara de la sección 1.
 - **La interpretabilidad explica el fallo del fold 3.** Un modelo directo no tiene forma de saber que un feriado consume como un domingo; lo tendría que ver muchas veces. La regla del híbrido lo resuelve con conocimiento, no con datos.
-- **Defensa metodológica.** Poder decir "el modelo usa hora, día y persistencia, y no clima" es una respuesta concreta a "¿qué aprendió?". También evita el riesgo de atribuirle al modelo un conocimiento que no tiene.
+- **La ocupación ilustra el límite de la correlación.** Correlaciona 0,92, pero en el GBM su aporte es marginal porque el calendario ya la contiene. Sin la interpretabilidad, o se descartaba (mal) o se sobrevendía (peor).
 
-La figura está en `reports/figures/06_interpretabilidad.png`.
+**Qué no da.** No es causal, no es estable con 33 días y reparte el crédito entre features correlacionadas (`hour_sin1`, `hour_cos1`, `hour_sin2`). Es una herramienta de diagnóstico, no una prueba.
+
+Figuras: `reports/figures/06_interpretabilidad.png` (benchmark) y `09_importancia_bundle.png` (bundle desplegado).
 
 ---
 

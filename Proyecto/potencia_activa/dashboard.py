@@ -10,6 +10,7 @@ del pronóstico.
 
 from __future__ import annotations
 
+import base64
 import sys
 from pathlib import Path
 
@@ -37,10 +38,14 @@ CLIMA_MODELO = ROOT / "reports" / "tables" / "01_clima_modelo.csv"
 FERIADO_EFECTO = ROOT / "reports" / "tables" / "01_feriado_efecto.csv"
 BENCHMARK = ROOT / "reports" / "tables" / "01_benchmark_modelos.csv"
 IMPORTANCIA_FIG = ROOT / "reports" / "figures" / "06_interpretabilidad.png"
+IMPORTANCIA_BUNDLE = ROOT / "reports" / "tables" / "01_importancia_bundle.csv"
+IMPORTANCIA_BUNDLE_FIG = ROOT / "reports" / "figures" / "09_importancia_bundle.png"
 INDICE = ROOT / "reports" / "tables" / "01_indice_consumo.csv"
 INDICE_FIG = ROOT / "reports" / "figures" / "07_indice_consumo.png"
 EXOGENAS = ROOT / "reports" / "tables" / "01_exogenas_comparacion.csv"
 OCUPACION_FIG = ROOT / "reports" / "figures" / "08_ocupacion.png"
+# Logotipo UNAL recoloreado para el tema del panel (fuente: Wikimedia Commons).
+LOGO_UNAL = ROOT / "assets" / "unal_logotipo_purple.svg"
 
 NOMBRES_CLIMA = {
     "apparent_temperature": "Temp. aparente",
@@ -267,6 +272,7 @@ def fig_24h(hist: pd.Series, fc: pd.DataFrame,
         fig.add_vline(x=hist.index.max(), line_dash="dash", line_color="#94a3b8", line_width=1)
     fig = layout(fig, "Potencia activa (kW)")
     fig.update_layout(hovermode="x")
+    fig.update_xaxes(tickformat="%d-%m", hoverformat="%d-%m %H:%M")
     return fig
 
 
@@ -381,7 +387,7 @@ def tabla_24h(fc: pd.DataFrame) -> pd.DataFrame:
 def tarjeta_datos(h: pd.DataFrame, daily: pd.DataFrame) -> None:
     validos = h["P"].dropna()
     completos = daily[daily["completo"]]
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4 = st.columns(4, gap="small")
     c1.metric("Serie desde", validos.index.min().strftime("%d-%m-%Y"))
     c2.metric("Último dato", validos.index.max().strftime("%d-%m-%Y"))
     c3.metric("Días completos", f"{len(completos)}")
@@ -417,6 +423,21 @@ st.markdown(
     -webkit-font-smoothing: antialiased;
   }
 
+  .stApp,
+  .stApp p,
+  .stApp label,
+  .stApp li,
+  .stApp button,
+  .stApp input,
+  .stApp textarea,
+  .stApp select,
+  [data-testid="stMarkdownContainer"],
+  [data-testid="stMetricLabel"],
+  [data-testid="stMetricValue"],
+  [data-testid="stTab"] {
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
+  }
+
   .stApp {
     background:
       radial-gradient(1100px 460px at 8% -12%, rgba(79, 70, 229, .10), transparent 62%),
@@ -424,9 +445,13 @@ st.markdown(
       #f6f8fc;
   }
 
+  [data-testid="stAppDeployButton"] { display: none; }
+
   .block-container {
     padding-top: 1.15rem;
     padding-bottom: 3rem;
+    padding-left: 2rem;
+    padding-right: 2rem;
     max-width: 1380px;
   }
 
@@ -474,6 +499,31 @@ st.markdown(
     color: #cbd5e1;
     font-size: .95rem;
     line-height: 1.55;
+  }
+  .hero-top {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 12px;
+  }
+  .hero-logo {
+    display: block;
+    width: 62px;
+    height: 62px;
+    flex: 0 0 auto;
+    filter: drop-shadow(0 8px 20px rgba(0, 0, 0, .28));
+  }
+  .hero-sub {
+    margin-top: 3px;
+    color: #a5b4fc;
+    font-size: .78rem;
+    letter-spacing: .02em;
+  }
+  @media (max-width: 600px) {
+    .hero { padding: 22px 22px 20px; }
+    .hero-logo { width: 50px; height: 50px; }
+    .hero-sub { font-size: .72rem; }
   }
   .chips {
     position: relative;
@@ -524,36 +574,84 @@ st.markdown(
     font-size: .68rem !important;
     font-weight: 700 !important;
   }
+  [data-testid="stMetricLabel"] p {
+    color: var(--muted) !important;
+    font-size: .68rem !important;
+    font-weight: 700 !important;
+    letter-spacing: .04em;
+    line-height: 1.25;
+  }
   [data-testid="stMetricValue"] {
     color: var(--ink) !important;
     font-weight: 700 !important;
     font-size: 1.62rem !important;
     letter-spacing: -.03em;
     line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-testid="stMetricValue"] p {
+    color: inherit !important;
+    font-size: inherit !important;
+    font-weight: inherit !important;
+    letter-spacing: inherit;
+  }
+  [data-testid="stMetricLabel"] .stMarkdownEllipsis,
+  [data-testid="stMetricLabel"] .stMarkdownEllipsis p {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  [data-testid="stMetricValue"] .stMarkdownEllipsis,
+  [data-testid="stMetricValue"] .stMarkdownEllipsis p {
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
   }
   [data-testid="stMetricDelta"] { font-weight: 600; }
 
+  @media (max-width: 1400px) {
+    [data-testid="stMetric"] {
+      padding: 11px 12px 10px;
+      min-height: 100px;
+    }
+    [data-testid="stMetricValue"] { font-size: 1.3rem !important; }
+    [data-testid="stMetricLabel"] {
+      font-size: .56rem !important;
+      letter-spacing: .03em;
+    }
+    [data-testid="stMetricLabel"] p {
+      font-size: .56rem !important;
+      letter-spacing: .02em;
+    }
+  }
+
   /* Tabs */
-  div[data-baseweb="tab-list"] {
+  [data-testid="stTabs"] div[role="tablist"] {
+    display: inline-flex;
+    width: fit-content !important;
+    max-width: 100%;
+    flex: 0 1 auto;
     gap: 4px;
     background: #eef2f8;
     padding: 5px;
     border-radius: 13px;
     border: 1px solid var(--line);
-    width: fit-content;
   }
-  button[data-baseweb="tab"] {
+  [data-testid="stTab"] {
     border-radius: 9px;
     padding: 8px 16px;
     font-weight: 600;
     color: #475569;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
   }
-  button[data-baseweb="tab"][aria-selected="true"] {
+  [data-testid="stTab"]:hover { background: rgba(255, 255, 255, .65); }
+  [data-testid="stTab"][aria-selected="true"] {
     background: #fff;
     color: #1e1b4b;
     box-shadow: 0 1px 4px rgba(15, 23, 42, .14);
   }
-  div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: none; }
+  [data-testid="stTab"] .react-aria-SelectionIndicator { display: none; }
 
   /* Cards for charts, tables and images */
   [data-testid="stPlotlyChart"] {
@@ -670,15 +768,26 @@ last_day = valid_days.max().date()
 last_data = h["P"].dropna().index.max()
 default_target = (pd.Timestamp(last_day) + pd.Timedelta(days=1)).date()
 
+logo_html = ""
+if LOGO_UNAL.exists():
+    logo_b64 = base64.b64encode(LOGO_UNAL.read_bytes()).decode("ascii")
+    logo_html = (
+        f'<img class="hero-logo" src="data:image/svg+xml;base64,{logo_b64}" '
+        'alt="Universidad Nacional de Colombia">'
+    )
+
 st.markdown(
-    """
+    f"""
 <div class="hero">
-  <div class="hero-eyebrow">Panel de planificación · UNAL Manizales</div>
+  <div class="hero-top">
+    {logo_html}
+    <div>
+      <div class="hero-eyebrow">Universidad Nacional de Colombia · Sede Manizales</div>
+      <div class="hero-sub">Panel de planificación · Edificio S1</div>
+    </div>
+  </div>
   <h1>Pronóstico de potencia activa</h1>
-  <p>
-    Edificio 200 · Universidad Nacional de Colombia, sede Manizales ·
-    Híbrido climatología + GBM del residuo con ocupación programada.
-  </p>
+  <p>Híbrido climatología + GBM del residuo con ocupación programada.</p>
   <div class="chips">
     <span class="chip"><span class="chip-dot"></span>Modelo híbrido</span>
     <span class="chip">Ocupación programada</span>
@@ -805,7 +914,7 @@ with tab_24:
     lbl_energia = "Energía del día" if alineado else "Energía · 24 h móviles"
     lbl_pico = "Pico esperado" if alineado else "Pico · 24 h móviles"
 
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4 = st.columns(4, gap="small")
     c1.metric(lbl_energia, f"{resumen['energia_kwh']:.1f} kWh")
     c2.metric(lbl_pico, f"{resumen['pico_kw']:.2f} kW")
     c3.metric("Hora del pico", pd.Timestamp(resumen["hora_pico"]).strftime("%H:%M"))
@@ -888,6 +997,28 @@ with tab_24:
         )
         st.caption("CSV con las 24 horas: pronóstico, climatología y residuo.")
 
+    with st.expander("📚 Recomendaciones (documentos oficiales)"):
+        try:
+            from rag.suggest import sugerencias
+
+            hits = sugerencias(
+                {"tipo": "feriado" if is_holiday(fecha) else "laboral",
+                 "nivel": "info", "motivos": []},
+                k=2,
+            )
+            if hits:
+                for hit in hits:
+                    st.markdown(
+                        f"- {hit['texto']} — *{hit['institucion']}, p. {hit['pagina']}*")
+                st.caption(
+                    "Recuperado de documentos oficiales indexados en `rag/`. La cita incluye la "
+                    "página; el texto es extractivo, no generado."
+                )
+            else:
+                st.caption("Sin coincidencias en los documentos para este día.")
+        except FileNotFoundError:
+            st.caption("Corré `python -m rag.ingest` para construir el índice de documentos.")
+
 # ================================================================ Validación
 with tab_val:
     st.subheader("Backtest rolling día por día")
@@ -899,7 +1030,7 @@ with tab_val:
         err = bt["pred_kwh"] - bt["real_kwh"]
         ape = (err.abs() / bt["real_kwh"] * 100)
 
-        c1, c2, c3, c4 = st.columns(4)
+        c1, c2, c3, c4 = st.columns(4, gap="small")
         c1.metric("Días evaluados", len(bt))
         c2.metric("Error mediano", f"{err.abs().median():.2f} kWh", f"{ape.median():.2f} %")
         c3.metric("Error medio", f"{err.abs().mean():.2f} kWh", f"{ape.mean():.2f} %")
@@ -951,7 +1082,7 @@ with tab_analisis:
             r_idx = float(idx["P"].corr(idx["ICE"]))
             r2_idx = r_idx ** 2
             r2_sin = float(idx["P"].corr(idx["ICE_sin_clima"]) ** 2)
-            cc1, cc2, cc3 = st.columns(3)
+            cc1, cc2, cc3 = st.columns(3, gap="small")
             cc1.metric("r del índice", f"{r_idx:.3f}")
             cc2.metric("Varianza explicada", f"{r2_idx * 100:.1f} %")
             cc3.metric(
@@ -972,7 +1103,7 @@ with tab_analisis:
             exo = pd.read_csv(EXOGENAS)
             oc = exo[exo["fuente"] == "ocupacion"].sort_values("r", ascending=False)
             cl = exo[exo["fuente"] == "clima"].sort_values("r", ascending=False)
-            cc1, cc2, cc3 = st.columns(3)
+            cc1, cc2, cc3 = st.columns(3, gap="small")
             cc1.metric(
                 "Ocupación · r", f"{oc['r'].max():.2f}",
                 help=f"{oc.iloc[0]['variable']}: correlación con la potencia horaria.",
@@ -1010,7 +1141,7 @@ with tab_analisis:
         piv = cm.pivot(index="fold", columns="conjunto", values="MAE_hibrido")
         d_clima = float(piv["con_clima"].median() - piv["sin_clima"].median())
 
-        c1, c2, c3, c4 = st.columns(4)
+        c1, c2, c3, c4 = st.columns(4, gap="small")
         c1.metric(
             "r del clima", f"{crudo:.2f}",
             help=f"{nombre_max}: correlación de Pearson con la potencia horaria.",
@@ -1073,13 +1204,25 @@ with tab_analisis:
                 "(0,365–0,393 kW vs 0,121–0,142 de los residuales). Las tres mejores alternativas están "
                 "dentro de 0,006 kW."
             )
-            if IMPORTANCIA_FIG.exists():
-                st.markdown("**Qué usa cada modelo (importancia por permutación, fold 5)**")
-                st.image(str(IMPORTANCIA_FIG), width="stretch")
-                st.caption(
-                    "Los directos se apoyan en la hora y el día de la semana; el híbrido, en el nivel reciente. "
-                    "Ninguna variable climática aparece."
+            st.markdown("**Qué usa el GBM del modelo desplegado**")
+            if IMPORTANCIA_BUNDLE.exists():
+                imp = pd.read_csv(IMPORTANCIA_BUNDLE).head(10)
+                st.dataframe(
+                    imp, hide_index=True, height=300,
+                    column_config={
+                        "aumento_mae_kw": st.column_config.NumberColumn(
+                            "Aumento de MAE (kW)", format="%.4f"),
+                    },
                 )
+                if IMPORTANCIA_BUNDLE_FIG.exists():
+                    st.image(str(IMPORTANCIA_BUNDLE_FIG), width="stretch")
+                st.caption(
+                    "El modelo se apoya en la persistencia (`prev_day`, `prev_week`) y en la hora. "
+                    "La ocupación es mixta: las oficinas suman, las salas restan porque el calendario "
+                    "ya las contiene. El clima no aparece."
+                )
+            elif IMPORTANCIA_FIG.exists():
+                st.image(str(IMPORTANCIA_FIG), width="stretch")
 
 # ================================================================ Modelo
 with tab_modelo:

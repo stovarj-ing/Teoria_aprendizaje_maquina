@@ -144,6 +144,26 @@ def test_alerta_feriado():
     assert report["nivel"] == "feriado"
     assert "Inmaculada" in msg
     assert "263.3" in msg
+    assert "Medidas documentadas" in msg
+
+
+def test_rag_indice():
+    from rag.retrieve import load_chunks
+
+    chunks = load_chunks()
+    assert len(chunks) > 100
+    assert all(c["url"].startswith("http") and c["pagina"] > 0 for c in chunks[:50])
+
+
+def test_rag_sugerencias():
+    from rag.suggest import sugerencias
+
+    hits = sugerencias({"tipo": "laboral", "nivel": "critica", "motivos": []}, k=2)
+    assert len(hits) == 2
+    for h in hits:
+        assert h["institucion"]
+        assert h["pagina"] > 0
+        assert len(h["texto"]) > 80
 
 
 def test_alerta_dia_normal():

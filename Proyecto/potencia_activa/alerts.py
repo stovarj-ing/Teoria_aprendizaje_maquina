@@ -162,6 +162,17 @@ def build_report(target: pd.Timestamp, p: pd.Series, sim: pd.Series, bundle: dic
     desalineado = (not feriado) and (primera.date() != t.date())
     dia_simulado = bool(sim.reindex([t]).fillna(False).iloc[0])
 
+    recomendaciones = []
+    if nivel in ("critica", "info", "feriado"):
+        try:
+            from rag.suggest import sugerencias
+            recomendaciones = sugerencias(
+                {"tipo": "feriado" if feriado else tipo, "nivel": nivel, "motivos": motivos},
+                k=2,
+            )
+        except Exception:
+            recomendaciones = []
+
     return {
         "fecha": t, "dia": DIAS[t.dayofweek], "tipo": tipo, "feriado": feriado,
         "feriado_nombre": holiday_name(t.date()) if feriado else "",
@@ -169,6 +180,7 @@ def build_report(target: pd.Timestamp, p: pd.Series, sim: pd.Series, bundle: dic
         "hora_pico": pd.Timestamp(resumen["hora_pico"]),
         "clim_energia": clim_energia, "desvio": desvio,
         "th": th, "nivel": nivel, "motivos": motivos, "sugerencia": sugerencia,
+        "recomendaciones": recomendaciones,
         "ultimo_dato": ultimo, "ultimo_real": ultimo_real, "edad_h": edad_h,
         "sim_h": sim_h, "sim_ini": sim_ini, "dia_simulado": dia_simulado,
         "desalineado": desalineado, "primera": primera,
@@ -204,6 +216,11 @@ def format_message(r: dict) -> str:
     elif r["dia_simulado"]:
         lineas.append("Día simulado: no hay medición real.")
     lineas += ["", f"Sugerencia: {r['sugerencia']}"]
+    if r.get("recomendaciones"):
+        lineas.append("")
+        lineas.append("📚 Medidas documentadas:")
+        for h in r["recomendaciones"]:
+            lineas.append(f"• {h['texto']} — {h['institucion']}, p. {h['pagina']}")
     if r["motivos"]:
         lineas.append("Motivos: " + "; ".join(r["motivos"]))
     if r["desalineado"]:

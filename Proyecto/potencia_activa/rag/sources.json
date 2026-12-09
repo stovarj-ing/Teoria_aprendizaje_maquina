@@ -1,0 +1,23 @@
+[
+  {
+    "id": "upme_pgee",
+    "titulo": "Guía para la formulación e implementación de Planes de Gestión Eficiente de la Energía en Entidades Públicas (PGEE)",
+    "institucion": "UPME",
+    "url": "https://docs.upme.gov.co/DemandayEficiencia/Documents/Guia_liviana_PGEE.pdf",
+    "enfoque": "medidas de eficiencia energética en entidades públicas"
+  },
+  {
+    "id": "upme_pai_propure",
+    "titulo": "Plan de Acción Indicativo PROURE",
+    "institucion": "UPME",
+    "url": "https://docs.upme.gov.co/DemandayEficiencia/Documents/PROURE/Documento_Consulta_PAI_PROURE_IJ.pdf",
+    "enfoque": "medidas y metas de eficiencia energética por sector"
+  },
+  {
+    "id": "upme_pen_ee",
+    "titulo": "Plan Estratégico de Eficiencia Energética (PEN 2025-2055, Tomo I)",
+    "institucion": "UPME",
+    "url": "https://docs.upme.gov.co/DemandayEficiencia/Documents/PEN_2025_2055/PE_Eficiencia_Energetica_Publicacion_Tomo_I.pdf",
+    "enfoque": "política y medidas de eficiencia energética"
+  }
+]

@@ -317,6 +317,15 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/tables/01_ocupacion_modelo.csv` | MAE por fold con y sin ocupación |
 | `reports/figures/08_ocupacion.png` | Ocupación vs potencia y curva laboral |
 | `alerts.py` | Avisos del día y envío por Telegram |
+| `RAG.md` | RAG de recomendaciones con documentos oficiales |
+| `rag/sources.json` | Documentos oficiales indexados |
+| `rag/ingest.py` | Descarga y fragmentación de los PDFs |
+| `rag/retrieve.py` | Índice TF-IDF y búsqueda |
+| `rag/suggest.py` | Medidas extraídas con cita |
+| `rag/index/chunks.json` | Fragmentos indexados |
+| `analysis/importance_bundle.py` | Importancia por permutación del bundle |
+| `reports/tables/01_importancia_bundle.csv` | Importancia del GBM desplegado |
+| `reports/figures/09_importancia_bundle.png` | Gráfico de importancia del bundle |
 | `analysis/simulate_gap.py` | Rellena el hueco con remuestreo de días reales |
 | `data/processed/potencia_horaria_simulada.csv` | Serie de trabajo, continua |
 | `data/processed/potencia_horaria_simulada_flag.csv` | Respaldo con la marca de las horas rellenadas |
@@ -523,6 +532,22 @@ La serie de trabajo (`potencia_horaria_simulada.csv`) se guarda como **una sola 
 python analysis\simulate_gap.py
 ```
 
+## 17. Recomendaciones con documentos oficiales (RAG)
+
+Cuando el pronóstico anticipa consumo alto, el bot y el dashboard agregan **medidas documentadas** con institución y página. La recuperación se hace sobre documentos oficiales de la UPME y la generación es extractiva: todo lo que sale está en la fuente.
+
+| Documento | Institución |
+|---|---|
+| Guía de Planes de Gestión Eficiente de la Energía en Entidades Públicas (PGEE) | UPME |
+| Plan de Acción Indicativo PROURE | UPME |
+| Plan Estratégico de Eficiencia Energética (PEN 2025-2055) | UPME |
+
+```powershell
+python -m rag.ingest      # descarga los PDFs y construye el índice
+```
+
+Detalle, límites y archivos en [`RAG.md`](RAG.md).
+
 ## 16. Tests
 
 ```powershell
@@ -530,4 +555,4 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-12 tests de contrato: forma del pronóstico (24 filas), regla de feriado (residuo 0), 8-12 (263,3 kWh, pico 11,10), 16-11 (error 0,43 kWh), bundle con ocupación, serie corregida, alertas y flag de la serie simulada. Corren en ~5 s y no dependen de la red.
+15 tests de contrato: forma del pronóstico (24 filas), banda por hora, regla de feriado (residuo 0), 8-12 (263,3 kWh, pico 11,10), 16-11 (error 0,43 kWh), bundle con ocupación, serie corregida, alertas, RAG y respaldo de la serie. Corren en ~5 s y no dependen de la red.
