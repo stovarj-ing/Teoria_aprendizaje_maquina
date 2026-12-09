@@ -1051,8 +1051,10 @@ with tab_val:
         peor = bt.loc[err.abs().idxmax()]
         st.caption(
             f"Peor día: {peor['fecha']:%d-%m-%Y} con {err.loc[err.abs().idxmax()]:+.2f} kWh "
-            f"({ape.loc[err.abs().idxmax()]:.2f} %). Cada punto se pronostica solo con "
-            "información anterior: no hay fuga temporal."
+            f"({ape.loc[err.abs().idxmax()]:.2f} %). Cada día se pronostica desde la medianoche "
+            "anterior: las features salen solo de información pasada. El modelo es el bundle "
+            "final, así que esto simula el despliegue; la validación estricta fuera de muestra "
+            "son los 5 folds (mediana 0,214 kW)."
         )
 
 # ================================================================ Análisis
@@ -1259,7 +1261,7 @@ energía diaria es la suma de las 24 horas y se expresa en kWh.
 | Climatología sola (baseline) | mediana 0,218, holdout 0,198 |
 | Backtest rolling diario (24 días) | mediana **1,18 kWh (0,43 %)**, media 1,66 kWh (0,60 %) |
 | Feriado 16-11 | **263,34 vs 262,91 kWh** · error 0,43 kWh (0,16 %) |
-| Error horario fuera de muestra | MAE **{stats['mae']:.3f} kW** en {stats['n']} horas |
+| Error horario rolling (banda) | MAE **{stats['mae']:.3f} kW** en {stats['n']} horas |
 """
     )
     st.info(
