@@ -38,6 +38,19 @@ CLIMA_MODELO = ROOT / "reports" / "tables" / "01_clima_modelo.csv"
 FERIADO_EFECTO = ROOT / "reports" / "tables" / "01_feriado_efecto.csv"
 BENCHMARK = ROOT / "reports" / "tables" / "01_benchmark_modelos.csv"
 LOSS_ACC = ROOT / "reports" / "tables" / "01_loss_accuracy.csv"
+CURVAS_ECDF = ROOT / "reports" / "tables" / "01_curvas_ecdf.csv"
+CURVAS_HOR = ROOT / "reports" / "tables" / "01_curvas_horizonte.csv"
+CURVAS_FOLD = ROOT / "reports" / "tables" / "01_curvas_por_fold.csv"
+
+COLORES_MODELO = {
+    "clim48": "#94a3b8", "hibrido": "#2563eb", "rf_directo": "#2e8b57",
+    "xgb_directo": "#d9822b", "xgb_residuo": "#6a4c93", "rf_residuo": "#dc2626",
+}
+NOMBRES_MODELO = {
+    "clim48": "Climatología", "hibrido": "Híbrido (usado)",
+    "rf_directo": "RF directo", "xgb_directo": "XGBoost directo",
+    "xgb_residuo": "XGBoost residual", "rf_residuo": "RF residual",
+}
 IMPORTANCIA_FIG = ROOT / "reports" / "figures" / "06_interpretabilidad.png"
 IMPORTANCIA_BUNDLE = ROOT / "reports" / "tables" / "01_importancia_bundle.csv"
 IMPORTANCIA_BUNDLE_FIG = ROOT / "reports" / "figures" / "09_importancia_bundle.png"
@@ -1292,6 +1305,60 @@ energía diaria es la suma de las 24 horas y se expresa en kWh.
             "cuadrático del residuo; la loss de test es la de la predicción final fuera de "
             "muestra. La brecha train/test es esperable con filas solapadas: lo que manda es la de test."
         )
+
+    st.subheader("Comparación con otros modelos")
+    if not (CURVAS_ECDF.exists() and CURVAS_HOR.exists()):
+        st.info("Corré `python analysis/model_curves.py` para generar las curvas.")
+    else:
+        ecdf = pd.read_csv(CURVAS_ECDF)
+        hor = pd.read_csv(CURVAS_HOR)
+
+        fig = go.Figure()
+        for modelo, g in ecdf.groupby("modelo"):
+            fig.add_trace(go.Scatter(
+                x=g["umbral_kw"], y=g["cobertura_%"], mode="lines",
+                name=NOMBRES_MODELO.get(modelo, modelo),
+                line=dict(color=COLORES_MODELO.get(modelo), width=2.2),
+                hovertemplate="%{x:.2f} kW → %{y:.1f} %<extra>" + modelo + "</extra>",
+            ))
+        fig = layout(fig, "% de horas dentro del error", height=400)
+        fig.update_xaxes(title_text="Error absoluto (kW)")
+        fig.update_layout(hovermode="x")
+        st.plotly_chart(fig, theme=None)
+        st.caption(
+            "Cada curva dice qué fracción de las horas queda dentro de un error dado: "
+            "más arriba y a la izquierda, mejor. Es la distribución completa, no el promedio."
+        )
+
+        fig = go.Figure()
+        for modelo, g in hor.groupby("modelo"):
+            fig.add_trace(go.Scatter(
+                x=g["horizonte"], y=g["mae_kw"], mode="lines+markers",
+                name=NOMBRES_MODELO.get(modelo, modelo),
+                line=dict(color=COLORES_MODELO.get(modelo), width=2.2),
+                marker=dict(size=4),
+                hovertemplate="h=%{x}<br>MAE %{y:.3f} kW<extra>" + modelo + "</extra>",
+            ))
+        fig = layout(fig, "MAE (kW)", height=400)
+        fig.update_xaxes(title_text="Horizonte (h)", dtick=3)
+        st.plotly_chart(fig, theme=None)
+        st.caption(
+            "Cómo crece el error de 1 h a 24 h. La pendiente importa: un modelo que "
+            "arranca bien y se degrada rápido no sirve para el día completo."
+        )
+
+        if CURVAS_FOLD.exists():
+            pf = pd.read_csv(CURVAS_FOLD, index_col=0)
+            pf.index = [NOMBRES_MODELO.get(i, i) for i in pf.index]
+            st.dataframe(
+                pf.round(3), height=260,
+                column_config={c: st.column_config.NumberColumn(format="%.3f") for c in pf.columns},
+            )
+            st.caption(
+                "Con ocupación, los árboles directos quedan por delante en el MAE agrupado. "
+                "El híbrido conserva la estructura aditiva (climatología + corrección) y la "
+                "regla de feriado; la comparación queda visible para discutirla."
+            )
     st.info(
         "La banda usa **σ por hora** (encogida hacia la global) del error rolling: "
         "se achica a la noche y se abre en el pico. Es un 80 % empírico, no un "
