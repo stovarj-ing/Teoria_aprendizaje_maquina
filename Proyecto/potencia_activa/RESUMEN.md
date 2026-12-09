@@ -24,6 +24,9 @@ y_hat(h) = c(h, tipo de día) + g(x_h)
 | Feriado 8-12 (pronóstico congelado) | **263,3 kWh**, pico 11,10 kW a las 10:00 |
 | Banda del 80 % | σ por hora: **0,14 kW** de noche, **0,50 kW** a las 17:00 |
 | Índice de consumo esperado | r = 0,927, **86 %** de la varianza |
+| R² fuera de muestra (5 folds) | **0,861** |
+| Exactitud (100 − MAPE) | **98,1 %** |
+| Loss de test (MSE de la predicción) | 0,128 |
 
 ## Variables exógenas
 

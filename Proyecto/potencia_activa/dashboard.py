@@ -37,6 +37,7 @@ CLIMA_CORR = ROOT / "reports" / "tables" / "01_clima_correlaciones_horarias.csv"
 CLIMA_MODELO = ROOT / "reports" / "tables" / "01_clima_modelo.csv"
 FERIADO_EFECTO = ROOT / "reports" / "tables" / "01_feriado_efecto.csv"
 BENCHMARK = ROOT / "reports" / "tables" / "01_benchmark_modelos.csv"
+LOSS_ACC = ROOT / "reports" / "tables" / "01_loss_accuracy.csv"
 IMPORTANCIA_FIG = ROOT / "reports" / "figures" / "06_interpretabilidad.png"
 IMPORTANCIA_BUNDLE = ROOT / "reports" / "tables" / "01_importancia_bundle.csv"
 IMPORTANCIA_BUNDLE_FIG = ROOT / "reports" / "figures" / "09_importancia_bundle.png"
@@ -1264,6 +1265,33 @@ energía diaria es la suma de las 24 horas y se expresa en kWh.
 | Error horario rolling (banda) | MAE **{stats['mae']:.3f} kW** en {stats['n']} horas |
 """
     )
+
+    st.subheader("Loss y exactitud (5 folds)")
+    if not LOSS_ACC.exists():
+        st.info("Corré `python analysis/loss_accuracy.py` para generar la tabla.")
+    else:
+        la = pd.read_csv(LOSS_ACC)
+        med = la.median()
+        st.markdown(
+            f"""
+| Métrica | Mediana de 5 folds |
+|---|---:|
+| Loss de entrenamiento (MSE del residuo) | {med['loss_train_mse']:.3f} |
+| **Loss fuera de muestra (MSE de la predicción)** | **{med['loss_test_mse']:.3f}** |
+| RMSE | {med['rmse_test']:.3f} kW |
+| MAE | {med['mae_test']:.3f} kW |
+| R² | {med['r2_test']:.3f} |
+| MAPE | {med['mape_%']:.2f} % |
+| **Exactitud (100 − MAPE)** | **{med['exactitud_%']:.1f} %** |
+| Horas con error ≤ 0,5 kW | {med['horas_dentro_0_5_%']:.1f} % |
+"""
+        )
+        st.caption(
+            "El modelo es de regresión: no hay exactitud de clasificación. Se reporta R² "
+            "(varianza explicada) y 100 − MAPE (nivel acertado). El GBM minimiza el error "
+            "cuadrático del residuo; la loss de test es la de la predicción final fuera de "
+            "muestra. La brecha train/test es esperable con filas solapadas: lo que manda es la de test."
+        )
     st.info(
         "La banda usa **σ por hora** (encogida hacia la global) del error rolling: "
         "se achica a la noche y se abre en el pico. Es un 80 % empírico, no un "
