@@ -308,6 +308,13 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `analysis/consumption_index.py` | Índice de consumo esperado (hora + tipo + clima) |
 | `reports/tables/01_indice_consumo.csv` | Índice, potencia observada y componentes |
 | `reports/figures/07_indice_consumo.png` | Dispersión índice vs. real y una semana |
+| `occupancy.py` | Horario de ocupación como recurso del modelo |
+| `analysis/occupancy_check.py` | ¿La ocupación mejora el 24 h? |
+| `analysis/occupancy_analysis.py` | Clima vs ocupación y horario de oficina |
+| `data/recursos/horarios_s1_lelect.csv` | Ocupación horaria programada de las salas |
+| `reports/tables/01_exogenas_comparacion.csv` | Tabla comparada de variables exógenas |
+| `reports/tables/01_ocupacion_modelo.csv` | MAE por fold con y sin ocupación |
+| `reports/figures/08_ocupacion.png` | Ocupación vs potencia y curva laboral |
 | `alerts.py` | Avisos del día y envío por Telegram |
 | `analysis/simulate_gap.py` | Rellena el hueco con remuestreo de días reales |
 | `data/processed/potencia_horaria_simulada.csv` | Serie real + simulada, con flag `sintetico` |
@@ -396,6 +403,8 @@ Decisiones de la interfaz:
 ## 13. Variables exógenas, benchmark e interpretabilidad
 
 Documento completo: [`EXOGENAS_Y_BENCHMARK.md`](EXOGENAS_Y_BENCHMARK.md).
+
+**Ocupación (la variable que manda).** El horario programado de las tres salas y las cuatro oficinas correlaciona **r = 0,920** (oficinas activas) y **0,912** (ocupación total). A diferencia del clima, **sobrevive al control por hora**: 0,78 contra 0,01. Las oficinas están activas de 6:00 a 20:00, y en esas horas la potencia media es **12,29 vs 10,98 kW** (**+1,31 kW, +12,0 %**). Entra como feature del GBM del residuo; el bundle pasa a `hibrido_gbm_ocupacion`.
 
 **Clima (Open-Meteo, campus La Nubia).** Correlaciona con el consumo: radiación difusa **r = 0,57**, temperatura **0,45**, con p < 0,001. Es un **descriptor**, no un predictor: no mejora el MAE (0,224 → 0,233) y la relación se diluye al comparar dentro de la misma hora. Contra la energía diaria no hay significancia (p > 0,29). El bloque es de ocupación, no térmico.
 
@@ -516,4 +525,4 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-11 tests de contrato: forma del pronóstico (24 filas), regla de feriado (residuo 0), 8-12 (263,3 kWh, pico 11,10), 16-11 (error 0,43 kWh), bundle, serie corregida, alertas y flag de la serie simulada. Corren en ~6 s y no dependen de la red.
+12 tests de contrato: forma del pronóstico (24 filas), regla de feriado (residuo 0), 8-12 (263,3 kWh, pico 11,10), 16-11 (error 0,43 kWh), bundle con ocupación, serie corregida, alertas y flag de la serie simulada. Corren en ~5 s y no dependen de la red.

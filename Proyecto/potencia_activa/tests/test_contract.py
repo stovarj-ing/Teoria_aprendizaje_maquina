@@ -49,10 +49,29 @@ def test_serie_corregida(serie):
 
 
 def test_bundle_completo(bundle):
-    for clave in ("clim", "fallback", "gbm_res", "features", "tipo"):
+    for clave in ("clim", "fallback", "gbm_res", "features", "tipo",
+                  "ocup_clim", "usa_ocupacion"):
         assert clave in bundle, f"falta {clave} en el bundle"
     assert len(bundle["clim"]) == 48
-    assert bundle["tipo"] == "hibrido_gbm_corregido"
+    assert "hibrido" in bundle["tipo"]
+    assert bundle["usa_ocupacion"] is True
+    for f in ("ocupacion_total_s1", "salas_s1_programadas", "oficinas_activas"):
+        assert f in bundle["features"]
+
+
+def test_ocupacion_cambia_el_pronostico(serie, bundle):
+    import occupancy
+
+    hist = serie.loc[:"2026-11-17 23:00"].dropna()
+    fc = forecast_day(hist, bundle)
+    sched = occupancy.load_schedule().reindex(fc["target"])[occupancy.FEATURES]
+    sched_sin = sched.copy()
+    sched_sin["ocupacion_total_s1"] = 0.0
+    sched_sin["salas_s1_programadas"] = 0.0
+    sched_sin["oficinas_activas"] = 0.0
+
+    fc_sin = forecast_day(hist, bundle, ocupacion=sched_sin)
+    assert not np.allclose(fc["P_hat"].values, fc_sin["P_hat"].values)
 
 
 def test_forecast_day_24_horas(serie, bundle):

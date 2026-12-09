@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from calendar_co import is_holiday
+from occupancy import FEATURES as OCUP_FEATURES, attach as attach_occupancy
 
 
 def _get(series: pd.Series, ts, default):
@@ -14,12 +15,14 @@ def _get(series: pd.Series, ts, default):
         return default
 
 
-def forecast_day(history: pd.Series, bundle: dict) -> pd.DataFrame:
+def forecast_day(history: pd.Series, bundle: dict, ocupacion=None) -> pd.DataFrame:
     """Pronostica las próximas 24 h desde el último timestamp válido de `history`.
 
     `history`: serie horaria de potencia (kW), índice datetime local. Puede tener huecos.
     `bundle`: dict con `features`, `clim` (Series multiíndice), `fallback`, `gbm_res`.
     `gbm_res` puede ser None: en ese caso el pronóstico es la climatología pura.
+    `ocupacion`: DataFrame opcional con las features de ocupación indexadas por hora
+    objetivo. Si falta, se lee el horario de `data/recursos`.
     """
     history = history.sort_index()
     history = history[~history.index.duplicated()]
@@ -43,6 +46,12 @@ def forecast_day(history: pd.Series, bundle: dict) -> pd.DataFrame:
     roll24 = p0 if pd.isna(roll24) else float(roll24)
     std24 = 0.0 if pd.isna(std24) else float(std24)
 
+    targets = [origin + pd.Timedelta(hours=k) for k in range(1, 25)]
+    usa_ocup = any(f in bundle["features"] for f in OCUP_FEATURES)
+    ocup = None
+    if usa_ocup:
+        ocup = attach_occupancy(targets, bundle, ocupacion)
+
     rows = []
     for k in range(1, 25):
         target = origin + pd.Timedelta(hours=k)
@@ -52,7 +61,7 @@ def forecast_day(history: pd.Series, bundle: dict) -> pd.DataFrame:
         ad = 2 * np.pi * target.dayofweek / 7
         feriado = is_holiday(target.date())
         weekend = int(target.dayofweek >= 5 or feriado)
-        rows.append({
+        row = {
             "horizon": k, "P_origin": p0, "lag1": lag1, "lag24": lag24, "lag168": lag168,
             "roll3": roll3, "roll6": roll6, "roll24": roll24, "std24": std24,
             "prev_day": prev_day, "prev_week": prev_week,
@@ -64,7 +73,12 @@ def forecast_day(history: pd.Series, bundle: dict) -> pd.DataFrame:
             "hour_sin3": np.sin(3 * a1), "hour_cos3": np.cos(3 * a1),
             "dow_sin": np.sin(ad), "dow_cos": np.cos(ad),
             "feriado": feriado,
-        })
+        }
+        if ocup is not None:
+            fila = ocup.iloc[k - 1]
+            for f in OCUP_FEATURES:
+                row[f] = float(fila[f])
+        rows.append(row)
 
     X = pd.DataFrame(rows)
     clim = np.array([bundle["clim"].get((h, w), bundle["fallback"])

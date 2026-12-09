@@ -1,9 +1,11 @@
-"""Bundle 24 h corregido: híbrido climatología + GBM del residuo.
+"""Bundle 24 h: híbrido climatología + GBM del residuo, con ocupación.
 
-La selección de 11 modelos dejó al híbrido GBM como el mejor modelo ML
-(media 0.237, holdout 0.213). La climatología es el baseline.
+La selección de 11 modelos dejó al híbrido GBM como el mejor modelo ML.
+La climatología es el baseline y la ocupación programada de las salas entra
+como feature del residuo: es el driver real del consumo.
 """
 
+import sys
 from pathlib import Path
 
 import joblib
@@ -12,6 +14,10 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from occupancy import FEATURES as OCUP_FEATURES, load_schedule
+
 OUT = ROOT / "models"
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -56,7 +62,7 @@ for t in h.index:
             prev_week = prev_day
         a1 = 2 * np.pi * tt.hour / 24
         ad = 2 * np.pi * tt.dayofweek / 7
-        rows.append(dict(y=y, target_hour=tt.hour, target_weekend=int(tt.dayofweek >= 5),
+        rows.append(dict(y=y, target=tt, target_hour=tt.hour, target_weekend=int(tt.dayofweek >= 5),
                          target_dow=tt.dayofweek, horizon=k,
                          P_origin=p0, lag1=lag1, lag24=lag24, lag168=lag168,
                          roll3=roll3, roll6=roll6, roll24=roll24, std24=std24,
@@ -67,16 +73,23 @@ for t in h.index:
                          hour_sin3=np.sin(3*a1), hour_cos3=np.cos(3*a1),
                          dow_sin=np.sin(ad), dow_cos=np.cos(ad)))
 df = pd.DataFrame(rows)
+schedule = load_schedule()
+df = df.merge(schedule[OCUP_FEATURES], left_on="target", right_index=True, how="left")
+faltan = int(df[OCUP_FEATURES].isna().any(axis=1).sum())
+if faltan:
+    raise SystemExit(f"{faltan} filas sin ocupación programada; revisar el recurso")
+
 features = ["horizon", "P_origin", "lag1", "lag24", "lag168",
             "roll3", "roll6", "roll24", "std24",
             "prev_day", "prev_week", "target_hour", "target_dow",
             "target_weekend", "origin_hour", "origin_dow",
             "hour_sin1", "hour_cos1", "hour_sin2", "hour_cos2",
-            "hour_sin3", "hour_cos3", "dow_sin", "dow_cos"]
+            "hour_sin3", "hour_cos3", "dow_sin", "dow_cos"] + OCUP_FEATURES
 clim = df.groupby(["target_hour", "target_weekend"])["y"].mean()
 fallback = float(df["y"].mean())
 df["clim"] = [clim.get((a, b), fallback) for a, b in zip(df.target_hour, df.target_weekend)]
 df["resid"] = df["y"] - df["clim"]
+ocup_clim = df.groupby(["target_hour", "target_weekend"])[OCUP_FEATURES].mean()
 gbm_res = HistGradientBoostingRegressor(
     max_depth=3, learning_rate=0.03, max_iter=150,
     l2_regularization=10.0, min_samples_leaf=30, random_state=0,
@@ -87,8 +100,11 @@ bundle = {
     "clim": clim,
     "fallback": fallback,
     "gbm_res": gbm_res,
-    "tipo": "hibrido_gbm_corregido",
+    "ocup_clim": ocup_clim,
+    "usa_ocupacion": True,
+    "tipo": "hibrido_gbm_ocupacion",
 }
 joblib.dump(bundle, OUT / "pronostico_24h_corregido.joblib")
 print("Guardado en", OUT / "pronostico_24h_corregido.joblib")
-print("Celdas:", len(clim), "| fallback:", round(fallback, 3), "kW | GBM residual entrenado")
+print("Celdas:", len(clim), "| fallback:", round(fallback, 3), "kW | GBM residual con ocupación")
+print("Features:", len(features))

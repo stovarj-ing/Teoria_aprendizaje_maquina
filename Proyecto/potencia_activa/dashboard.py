@@ -39,6 +39,8 @@ BENCHMARK = ROOT / "reports" / "tables" / "01_benchmark_modelos.csv"
 IMPORTANCIA_FIG = ROOT / "reports" / "figures" / "06_interpretabilidad.png"
 INDICE = ROOT / "reports" / "tables" / "01_indice_consumo.csv"
 INDICE_FIG = ROOT / "reports" / "figures" / "07_indice_consumo.png"
+EXOGENAS = ROOT / "reports" / "tables" / "01_exogenas_comparacion.csv"
+OCUPACION_FIG = ROOT / "reports" / "figures" / "08_ocupacion.png"
 
 NOMBRES_CLIMA = {
     "apparent_temperature": "Temp. aparente",
@@ -387,7 +389,7 @@ default_target = (pd.Timestamp(last_day) + pd.Timedelta(days=1)).date()
 st.title("⚡ Pronóstico de potencia activa")
 st.caption(
     "Edificio 200 · Universidad Nacional de Colombia, sede Manizales · "
-    "Modelo híbrido climatología + GBM sobre la serie corregida"
+    "Híbrido climatología + GBM del residuo con ocupación programada"
 )
 
 tarjeta_datos(h, daily)
@@ -433,7 +435,7 @@ with st.sidebar:
     st.divider()
     st.subheader("Modelo")
     st.markdown(
-        "- **Modelo:** híbrido climatología + GBM del residuo\n"
+        "- **Modelo:** híbrido climatología + GBM del residuo + ocupación\n"
         "- **Banda horaria:** error rolling fuera de muestra\n"
         "- **Unidad:** kW en las curvas, kWh en la energía diaria"
     )
@@ -648,6 +650,43 @@ with tab_analisis:
                 st.image(str(INDICE_FIG), width="stretch")
         else:
             st.info("Corré `python analysis/consumption_index.py` para generar el índice.")
+
+        st.divider()
+
+        st.markdown("**Ocupación: el driver del consumo**")
+        if not EXOGENAS.exists():
+            st.info("Corré `python analysis/occupancy_analysis.py` para generar la comparación.")
+        else:
+            exo = pd.read_csv(EXOGENAS)
+            oc = exo[exo["fuente"] == "ocupacion"].sort_values("r", ascending=False)
+            cl = exo[exo["fuente"] == "clima"].sort_values("r", ascending=False)
+            cc1, cc2, cc3 = st.columns(3)
+            cc1.metric(
+                "Ocupación · r", f"{oc['r'].max():.2f}",
+                help=f"{oc.iloc[0]['variable']}: correlación con la potencia horaria.",
+            )
+            cc2.metric(
+                "Dentro de la misma hora", f"{oc['r_dentro_hora'].max():.2f}",
+                help="Correlación promedio comparando solo horas iguales. El clima cae a ~0,01.",
+            )
+            cc3.metric(
+                "Clima · r máx.", f"{cl['r'].max():.2f}",
+                help=f"{cl.iloc[0]['variable']}: el mejor del clima, sin el control por hora.",
+            )
+            if OCUPACION_FIG.exists():
+                st.image(str(OCUPACION_FIG), width="stretch")
+            st.dataframe(
+                exo[["variable", "fuente", "r", "rho", "r_dentro_hora"]].round(3),
+                hide_index=True, height=340,
+                column_config={
+                    "r": st.column_config.NumberColumn("r", format="%.3f"),
+                    "rho": st.column_config.NumberColumn("rho", format="%.3f"),
+                    "r_dentro_hora": st.column_config.NumberColumn("r misma hora", format="%.3f"),
+                },
+            )
+            st.caption(
+                "La ocupación sobrevive al control por hora; el clima no. Es el driver, no un proxy."
+            )
 
         st.divider()
 

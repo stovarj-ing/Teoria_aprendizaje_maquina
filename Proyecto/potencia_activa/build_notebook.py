@@ -146,6 +146,41 @@ plt.show()
 
 display(pd.Series(acf, index=lags, name="r").round(3).to_frame())"""),
 
+    MD(r"""### Ocupación programada
+
+`data/recursos/horarios_s1_lelect.csv` trae la ocupación horaria de las tres salas y las cuatro oficinas. Es determinista y se conoce de antemano, así que entra al modelo como feature. La comparación con el clima es la parte defendible: **la ocupación sobrevive al control por hora, el clima no**."""),
+
+    CODE("""from occupancy import FEATURES as OCUP_FEATURES, load_schedule
+
+sched = load_schedule()
+oc = pd.concat([valid.rename("P"), sched[OCUP_FEATURES]], axis=1).dropna()
+
+r_ocup = oc["P"].corr(oc["ocupacion_total_s1"])
+r_dentro = oc.groupby(oc.index.hour).apply(
+    lambda g: g["P"].corr(g["ocupacion_total_s1"]), include_groups=False).mean()
+
+oficina = oc["oficinas_activas"] > 0.05
+print(f"r ocupación:            {r_ocup:.3f}")
+print(f"r dentro de la hora:    {r_dentro:.3f}")
+print(f"P en oficina vs fuera:  {oc.loc[oficina, 'P'].mean():.2f} vs "
+      f"{oc.loc[~oficina, 'P'].mean():.2f} kW")
+
+laboral = oc[oc.index.dayofweek < 5]
+perfil_p = laboral.groupby(laboral.index.hour)["P"].mean()
+perfil_oc = laboral.groupby(laboral.index.hour)["ocupacion_total_s1"].mean()
+
+fig, ax = plt.subplots(figsize=(11, 4))
+ax.bar(perfil_p.index, perfil_oc.values, color="#cbd5e1", width=0.75, label="Ocupación")
+ax.set_ylabel("Ocupación programada")
+ax.set_xlabel("Hora")
+ax2 = ax.twinx()
+ax2.plot(perfil_p.index, perfil_p.values, color="#2563eb", lw=2.4, marker="o", ms=4)
+ax2.set_ylabel("Potencia media (kW)")
+ax.set_xticks(range(0, 24, 2))
+ax.set_title("Curva laboral y ocupación programada")
+plt.tight_layout()
+plt.show()"""),
+
     MD(r"""**Lectura.** La persistencia a 1 h es alta (0,88) y cae rápido: a 24 h queda en 0,27 y a 168 h en 0,05. El nivel del día cambia, así que el mismo día anterior no alcanza. Por eso el modelo usa el perfil horario como esqueleto y el GBM solo corrige el nivel reciente.
 
 ## 3. Dataset multi-horizonte
@@ -210,12 +245,18 @@ for t in d.index:
         ))
 
 df = pd.DataFrame(filas)
+
+from occupancy import FEATURES as OCUP_FEATURES, load_schedule
+sched = load_schedule()
+df = df.merge(sched[OCUP_FEATURES], left_on="target", right_index=True, how="left")
+print("Sin ocupación:", int(df[OCUP_FEATURES].isna().any(axis=1).sum()))
+
 FEATURES = ["horizon", "P_origin", "lag1", "lag24", "lag168",
             "roll3", "roll6", "roll24", "std24",
             "prev_day", "prev_week", "target_hour", "target_dow",
             "target_weekend", "feriado", "origin_hour", "origin_dow",
             "hour_sin1", "hour_cos1", "hour_sin2", "hour_cos2",
-            "hour_sin3", "hour_cos3", "dow_sin", "dow_cos"]
+            "hour_sin3", "hour_cos3", "dow_sin", "dow_cos"] + OCUP_FEATURES
 
 dias = np.array(sorted(set(df["origin_day"])))
 blocks = np.array_split(dias, 6)
@@ -262,7 +303,7 @@ display(res[["clim48", "hibrido"]].agg(["median", "mean"]).round(3))"""),
 
     MD(r"""### Selección de 11 modelos
 
-La comparación completa (climatología, Ridge, GBM, Random Forest, MLP) se corrió aparte y quedó en `reports/tables/01_seleccion_modelos_corregido.csv`. El híbrido es el mejor modelo ML; la climatología es el baseline."""),
+La comparación completa (climatología, Ridge, GBM, Random Forest, MLP) se corrió aparte y quedó en `reports/tables/01_seleccion_modelos_corregido.csv`. El híbrido es el mejor modelo ML; la climatología es el baseline. Esa selección no incluía la ocupación; el modelo desplegado sí la usa."""),
 
     CODE("""sel = pd.read_csv(TAB / "01_seleccion_modelos_corregido.csv")
 piv = sel.pivot(index="fold", columns="modelo", values="MAE")
@@ -274,7 +315,7 @@ display(resumen.round(3))"""),
 
     MD(r"""## 5. Modelo final y función de pronóstico
 
-El bundle guarda la climatología, el fallback y el GBM del residuo. `forecast_day(historia, bundle)` devuelve las próximas 24 horas desde la última hora válida."""),
+El bundle guarda la climatología, el fallback y el GBM del residuo, que ahora incluye la ocupación programada. `forecast_day(historia, bundle)` devuelve las próximas 24 horas desde la última hora válida y busca la ocupación de cada hora objetivo en el horario; si no la encuentra, usa la media por hora y tipo de día."""),
 
     CODE("""from forecast import forecast_day, forecast_holiday, summary_forecast
 

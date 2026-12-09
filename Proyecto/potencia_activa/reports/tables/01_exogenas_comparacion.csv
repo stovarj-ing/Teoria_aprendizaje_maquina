@@ -1,0 +1,10 @@
+variable,fuente,r,rho,p,r_dentro_hora
+oficinas_activas,ocupacion,0.9199,0.7711,0.0,0.7758
+ocupacion_total_s1,ocupacion,0.9121,0.7929,0.0,0.7805
+salas_s1_programadas,ocupacion,0.7542,0.7257,0.0,0.6748
+diffuse_radiation,clima,0.5672,0.3513,0.0,0.0116
+et0_fao_evapotranspiration,clima,0.5365,0.3309,0.0,-0.0588
+shortwave_radiation,clima,0.5365,0.3395,0.0,-0.0618
+wind_gusts_10m,clima,0.5324,0.2989,0.0,-0.061
+boundary_layer_height,clima,0.5169,0.2945,0.0,-0.0182
+sunshine_duration,clima,0.4845,0.3091,0.0,-0.0625

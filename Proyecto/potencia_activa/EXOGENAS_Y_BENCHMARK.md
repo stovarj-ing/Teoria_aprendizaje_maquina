@@ -58,7 +58,7 @@ Mismos folds, mismas features, con y sin las 7 variables climáticas principales
 
 El clima **no ayuda**: empeora al híbrido en mediana y media, y empeora al RF en mediana. La única celda que mejora (media del RF) es ruido de folds.
 
-**Conclusión.** El clima es un **buen descriptor** del comportamiento (r hasta 0,57) pero **no una variable útil para pronosticar**: no mejora el MAE y la relación se diluye al controlar la hora. La carga es de ocupación, no térmica. Si el edificio tuviera HVAC con control por temperatura, la historia sería otra; con estos datos, no.
+**Conclusión.** El clima es un **buen descriptor** del comportamiento (r hasta 0,57) pero **no una variable útil para pronosticar**: no mejora el MAE y la relación se diluye al controlar la hora. La carga es de ocupación, no térmica (ver sección 4). Si el edificio tuviera HVAC con control por temperatura, la historia sería otra; con estos datos, no.
 
 ---
 
@@ -105,13 +105,34 @@ Se ajusta con Ridge y se evalúa con **validación cruzada por día** (GroupKFol
 
 Figura: `reports/figures/07_indice_consumo.png` (dispersión índice vs. real y una semana con el feriado 16-11).
 
-## 4. Horizonte máximo: 24 h
+## 4. Ocupación: el driver del consumo
+
+`data/recursos/horarios_s1_lelect.csv` trae la ocupación horaria programada: tres salas (S1-101, S1-202, S1-212), la sala de máquinas y cuatro oficinas fijas. Es determinista y se conoce de antemano, así que se usa como feature sin fuga temporal.
+
+| Variable | r (Pearson) | ρ (Spearman) | r dentro de la misma hora |
+|---|---:|---:|---:|
+| Oficinas activas | **0,920** | 0,771 | **0,776** |
+| Ocupación total (salas + oficinas) | 0,912 | 0,793 | 0,781 |
+| Salas programadas | 0,754 | 0,726 | 0,675 |
+| Radiación difusa (el mejor del clima) | 0,567 | 0,351 | 0,012 |
+
+**La diferencia con el clima no es el tamaño de `r`, es que sobrevive al control.** Comparando solo la misma hora, la ocupación mantiene 0,78; el clima cae a 0,01. La ocupación no acompaña el ciclo: lo explica.
+
+**Horario de oficina.** Las oficinas están activas de 6:00 a 20:00. En esas horas la potencia media es **12,29 kW** contra **10,98 kW** fuera: **+1,31 kW (+12,0 %)**.
+
+**En el modelo.** Se agregó como feature del GBM del residuo (`ocupacion_total_s1`, `salas_s1_programadas`, `oficinas_activas`). En los mismos 5 folds: mediana 0,224 → **0,214 kW**, media 0,207 → 0,204. Mejora el fold del feriado (0,132 → 0,114) y empeora el de las pruebas Oxford (0,258 → 0,286), porque la ocupación programada no captura del todo esa carga. Un modelo con **solo ocupación** iguala al híbrido (media 0,203): el edificio consume según quién está adentro.
+
+Cuando el horario no cubre una fecha (después del 9-12), el modelo usa la ocupación media por hora y tipo de día que guarda el bundle, así que degrada al comportamiento del calendario en vez de fallar.
+
+Figura: `reports/figures/08_ocupacion.png`.
+
+## 5. Horizonte máximo: 24 h
 
 `forecast_day(historia, bundle)` devuelve **exactamente 24 valores** (`h = 1..24`), pronosticados de forma **directa**, sin recursión. No hay horizonte mayor: el modelo semanal se eliminó del proyecto. El máximo del sistema es 24 h.
 
 ---
 
-## 5. Benchmark: híbrido, Random Forest y XGBoost
+## 6. Benchmark: híbrido, Random Forest y XGBoost
 
 ### 4.1 Modelos
 
@@ -162,7 +183,7 @@ Todos reciben `feriado` como feature explícita. El híbrido y los residuales he
 
 ---
 
-## 6. Interpretabilidad
+## 7. Interpretabilidad
 
 ### 5.1 Importancia por permutación (fold 5)
 
@@ -206,20 +227,27 @@ La figura está en `reports/figures/06_interpretabilidad.png`.
 
 ---
 
-## 7. Límites
+## 8. Límites
 
 - 25 días completos, **un** feriado y 5 folds. Las diferencias menores a 0,01 kW no son significativas.
 - El clima viene de un reanálisis en grilla, no de una estación en el campus. Puede haber error de representación local.
 - El feriado 2027 y los días futuros no tienen dato; la regla es un prior.
+- La ocupación programada cubre hasta el 9-12 y el semestre termina el 12-12. Fuera de ese rango el modelo usa la ocupación media por hora y tipo de día.
 - La comparación usa la misma partición temporal para todos los modelos, pero un solo `random_state`. La estabilidad entre semillas del RF se empezó a medir y quedó fuera de este documento.
 
 ---
 
-## 8. Archivos
+## 9. Archivos
 
 | Archivo | Qué es |
 |---|---|
-| `analysis/exogenous_weather.py` | Descarga Open-Meteo, correlaciones y test con clima |
+| `occupancy.py` | Carga el horario, arma las features y aplica el fallback por hora |
+| `analysis/occupancy_check.py` | ¿La ocupación mejora el 24 h? 5 folds |
+| `analysis/occupancy_analysis.py` | Clima vs ocupación y horario de oficina |
+| `data/recursos/horarios_s1_lelect.csv` | Ocupación horaria programada |
+| `reports/tables/01_exogenas_comparacion.csv` | Tabla comparada de variables exógenas |
+| `reports/tables/01_ocupacion_modelo.csv` | MAE por fold con y sin ocupación |
+| `reports/figures/08_ocupacion.png` | Ocupación vs potencia y curva laboral |
 | `analysis/model_benchmark.py` | Benchmark RF / híbrido / XGBoost + importancias + SHAP |
 | `analysis/rf_comparison.py` | Primera comparación del RF contra la selección previa |
 | `analysis/rf_stability.py` | Estabilidad del RF entre semillas |

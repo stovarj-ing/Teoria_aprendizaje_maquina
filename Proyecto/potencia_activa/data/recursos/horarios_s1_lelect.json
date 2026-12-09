@@ -1,0 +1,86 @@
+{
+  "fuente": "https://sites.google.com/unal.edu.co/lelect-man/programaci%C3%B3n",
+  "semestre": "2026-S2 (2026-08-24 a 2026-12-12)",
+  "oficinas_fijas": 4,
+  "festivos_2026_s2": [
+    "2026-08-07",
+    "2026-08-17",
+    "2026-10-12",
+    "2026-11-02",
+    "2026-11-16",
+    "2026-12-08",
+    "2026-12-25"
+  ],
+  "salas_recurrentes": {
+    "S1-101_simulacion_2": {
+      "capacidad_pc": 30,
+      "lunes": [[7, 9, "Fundamentos de programacion G7"], [9, 11, "Analitica de datos"], [11, 13, "Estructuras computacionales"], [13, 15, "Teoria de aprendizaje"], [16, 18, "Sistemas Dinamicos y Control"], [18, 20, "An. Sistemas de potencia"]],
+      "martes": [[7, 9, "Teoria de senales"], [9, 11, "Senales y sistemas"], [11, 13, "Estructuras computacionales"], [14, 16, "Estructura de datos G4"], [16, 18, "Estructuras de datos G5"], [18, 20, "An. Sistemas de potencia"]],
+      "miercoles": [[7, 9, "Teoria de senales"], [9, 11, "Diseno Electronico"], [11, 13, "Senales y sistemas"], [14, 16, "Analitica de datos"], [16, 19, "S. Tiempo Real"]],
+      "jueves": [[9, 10, "Electromagnetismo Computacional"], [11, 13, "Estructuras computacionales"], [13, 15, "Teoria de aprendizaje"], [17, 19, "Diseno Electronico"]],
+      "viernes": [[7, 9, "Teoria de senales"], [9, 12, "Procesamiento digital de imagenes"], [14, 16, "Taller de Ing. Electronica"], [17, 19, "Diseno Electronico"]],
+      "sabado": [[9, 12, "Emprendimiento Inteligencia artificial"]]
+    },
+    "S1-202_sala_trabajo_2": {
+      "lunes": [[14, 16, "Analogica 1"], [16, 18, "Taller de Ing. Electronica"]],
+      "martes": [[9, 11, "Taller 3"], [14, 16, "Analogica 1"], [16, 18, "Taller de Ing. Electronica"]],
+      "miercoles": [[16, 18, "Taller de Ing. Electronica"]],
+      "jueves": [[14, 16, "Analogica 1"], [16, 18, "Taller de Ing. Electronica"]],
+      "viernes": [[9, 11, "Taller V"]],
+      "sabado": []
+    },
+    "S1-212_simulacion_3": {
+      "capacidad_pc": 9,
+      "nota": "Sin practicas ni clases programadas en 2026-S2"
+    }
+  },
+  "excepciones_s1_101": [
+    {"fecha": "2026-11-07", "inicio": 13, "fin": 18, "actividad": "PRUEBAS OXFORD"},
+    {"fecha": "2026-11-20", "inicio": 7, "fin": 16, "actividad": "PRUEBAS OXFORD"}
+  ],
+  "reservas_puntuales_s1_113": [
+    {"fecha": "2026-10-06", "inicio": 9, "fin": 11, "actividad": "Taller 3"},
+    {"fecha": "2026-10-19", "inicio": 8, "fin": 9, "actividad": "Sustentacion"},
+    {"fecha": "2026-10-21", "inicio": 7, "fin": 10, "actividad": "Sustentacion"},
+    {"fecha": "2026-11-03", "inicio": 9, "fin": 11, "actividad": "Taller 3"},
+    {"fecha": "2026-11-10", "inicio": 9, "fin": 11, "actividad": "Taller 3"},
+    {"fecha": "2026-11-17", "inicio": 9, "fin": 11, "actividad": "Taller 3"},
+    {"fecha": "2026-11-20", "inicio": 14, "fin": 16, "actividad": "Taller de ing. electronica"},
+    {"fecha": "2026-11-24", "inicio": 9, "fin": 11, "actividad": "Taller 3"},
+    {"fecha": "2026-11-30", "inicio": 14, "fin": 16, "actividad": "Instrumentacion"},
+    {"fecha": "2026-12-01", "inicio": 14, "fin": 16, "actividad": "Instrumentacion"},
+    {"fecha": "2026-12-01", "inicio": 16, "fin": 18, "actividad": "Espacio de soldadura"},
+    {"fecha": "2026-12-03", "inicio": 16, "fin": 18, "actividad": "Espacio de soldadura"}
+  ],
+  "reservas_sala_maquinas_s1_102": [
+    {"fecha": "2026-09-07", "inicio": 11, "fin": 13, "actividad": "Maquinas II"},
+    {"fecha": "2026-09-09", "inicio": 11, "fin": 13, "actividad": "Maquinas II"},
+    {"fecha": "2026-09-18", "inicio": 9, "fin": 11, "actividad": "Maquinas I"},
+    {"fecha": "2026-09-21", "inicio": 14, "fin": 16, "actividad": "Maquinas I"},
+    {"fecha": "2026-09-24", "inicio": 9, "fin": 11, "actividad": "Maquinas I"},
+    {"fecha": "2026-10-05", "inicio": 11, "fin": 13, "actividad": "Maquinas II"},
+    {"fecha": "2026-10-07", "inicio": 11, "fin": 13, "actividad": "Maquinas II"},
+    {"fecha": "2026-10-15", "inicio": 9, "fin": 11, "actividad": "Maquinas I"},
+    {"fecha": "2026-10-16", "inicio": 9, "fin": 11, "actividad": "Maquinas I"},
+    {"fecha": "2026-10-19", "inicio": 13, "fin": 16, "actividad": "Circuitos Electricos"},
+    {"fecha": "2026-11-06", "inicio": 11, "fin": 13, "actividad": "Maquinas II"},
+    {"fecha": "2026-11-09", "inicio": 11, "fin": 13, "actividad": "Maquinas II"},
+    {"fecha": "2026-11-13", "inicio": 7, "fin": 9, "actividad": "Intro a la Ing. Electrica"},
+    {"fecha": "2026-11-20", "inicio": 16, "fin": 18, "actividad": "Circuitos Electricos"},
+    {"fecha": "2026-11-23", "inicio": 7, "fin": 9, "actividad": "Circuitos Electricos"},
+    {"fecha": "2026-11-23", "inicio": 14, "fin": 16, "actividad": "Maquinas I"},
+    {"fecha": "2026-11-25", "inicio": 11, "fin": 13, "actividad": "Maquinas II"},
+    {"fecha": "2026-11-26", "inicio": 9, "fin": 11, "actividad": "Maquinas I"},
+    {"fecha": "2026-11-27", "inicio": 9, "fin": 11, "actividad": "Maquinas I"},
+    {"fecha": "2026-11-27", "inicio": 11, "fin": 13, "actividad": "Maquinas II"},
+    {"fecha": "2026-11-27", "inicio": 16, "fin": 18, "actividad": "Circuitos Electricos"},
+    {"fecha": "2026-11-30", "inicio": 8, "fin": 11, "actividad": "Maquinas II"},
+    {"fecha": "2026-11-30", "inicio": 13, "fin": 16, "actividad": "Circuitos Electricos"},
+    {"fecha": "2026-12-01", "inicio": 11, "fin": 13, "actividad": "Maquinas II"},
+    {"fecha": "2026-12-02", "inicio": 9, "fin": 11, "actividad": "Maquinas II"},
+    {"fecha": "2026-12-04", "inicio": 9, "fin": 12, "actividad": "Maquinas II"},
+    {"fecha": "2026-12-04", "inicio": 12, "fin": 14, "actividad": "PRACTICA LIBRE"},
+    {"fecha": "2026-12-07", "inicio": 8, "fin": 11, "actividad": "Maquinas II"},
+    {"fecha": "2026-12-09", "inicio": 11, "fin": 13, "actividad": "Maquinas I (Libre)"}
+  ]
+}
