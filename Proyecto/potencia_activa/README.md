@@ -457,14 +457,28 @@ setx TELEGRAM_CHAT_ID "123456789"
 
 ```powershell
 python alerts.py --dry-run              # imprime, no envía
-python alerts.py                        # envía el pronóstico de mañana
+python alerts.py                        # envía el día siguiente al último dato
 python alerts.py --date 2026-12-08      # una fecha puntual
 ```
 
-**Programarlo.** Windows Task Scheduler, todos los días a las 07:00:
+Sin `--date`, el destino es **el primer día sin datos**. Si la serie llega hasta el 7-12, pronostica el 8-12 y lo avisa. A las 07:00 con datos de ayer es el día en curso; a las 23:30, es el día siguiente.
+
+**Programarlo** (Windows Task Scheduler, todos los días a las 07:00):
 
 ```powershell
-schtasks /Create /SC DAILY /TN "PotenciaBot" /TR "python C:\ruta\alerts.py" /ST 07:00
+$proj = "C:\ruta\potencia_activa"
+$py = (Get-Command python).Source
+$action = New-ScheduledTaskAction -Execute $py -Argument "`"$proj\alerts.py`"" -WorkingDirectory $proj
+$trigger = New-ScheduledTaskTrigger -Daily -At 07:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+Register-ScheduledTask -TaskName "PotenciaBot" -Action $action -Trigger $trigger -Settings $settings -Force
+```
+
+`-StartWhenAvailable` hace que, si la máquina estaba apagada a las 07:00, la tarea corra al encender. Comprobar y quitar:
+
+```powershell
+Get-ScheduledTaskInfo -TaskName "PotenciaBot"   # LastTaskResult = 0 si envió
+Unregister-ScheduledTask -TaskName "PotenciaBot" -Confirm:$false
 ```
 
 **Seguridad.** El token va en variables de entorno, nunca en el repo. El script no lo imprime.

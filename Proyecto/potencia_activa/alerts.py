@@ -288,9 +288,16 @@ def main():
 
     if args.date:
         target = pd.Timestamp(args.date)
+        target = target.tz_localize(TZ) if target.tzinfo is None else target.tz_convert(TZ)
     else:
-        target = pd.Timestamp.now(tz=TZ).normalize() + pd.Timedelta(days=1)
-    target = target.tz_localize(TZ) if target.tzinfo is None else target.tz_convert(TZ)
+        # Primer día sin datos: el bot siempre pronostica el día siguiente al
+        # último dato disponible, no una fecha que la serie todavía no cubre.
+        ultimo = p.dropna().index.max()
+        target = ultimo.normalize() + pd.Timedelta(days=1)
+        manana = pd.Timestamp.now(tz=TZ).normalize() + pd.Timedelta(days=1)
+        if target != manana:
+            print(f"[aviso] la serie llega hasta {ultimo:%d-%m %H:%M}; "
+                  f"se pronostica el {target:%d-%m}.")
 
     report = build_report(target, p, sim, bundle, daily)
     texto = format_message(report)
