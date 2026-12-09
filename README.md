@@ -24,17 +24,17 @@ Los notebooks de práctica son autocontenidos: cargan o generan sus propios dato
 
 ## Proyecto final
 
-**[PeakGuard](Proyecto/README.md)** responde cuál es la probabilidad de que la potencia activa supere 12 kW en los próximos 15 minutos, usando mediciones de los medidores 200 y 201 de una subestación universitaria. El trabajo cubre auditoría de datos, regresión logística calibrada, validación `rolling-origin` y evaluación operativa retrospectiva (alertas, lead time y costos).
+**[Pronóstico de potencia activa a 24 h](Proyecto/potencia_activa/README.md)** estima la curva horaria de las próximas 24 horas del edificio 200 con un híbrido de climatología por hora y tipo de día más un GBM sobre el residuo. Incluye la corrección del factor de potencia de la serie, la regla de feriado, variables exógenas (clima y ocupación de las salas), validación temporal, dashboard interactivo y avisos por Telegram.
 
-| Notebook | Contenido |
+| Entregable | Contenido |
 |---|---|
-| [01_data_audit.ipynb](Proyecto/01_data_audit.ipynb) | Construcción de la serie de 1 min, auditoría de huecos y validación física |
-| [02_peak_model.ipynb](Proyecto/02_peak_model.ipynb) | Definición del target, ajuste de la ecuación, validación temporal, calibración y generalización |
-| [03_evaluation.ipynb](Proyecto/03_evaluation.ipynb) | Evaluación de episodios de pico, alertas, lead time, costos y análisis de errores |
+| [01_forecast_potencia.ipynb](Proyecto/potencia_activa/01_forecast_potencia.ipynb) | Notebook ejecutado: serie corregida, híbrido, regla de feriado y backtest |
+| [README.md](Proyecto/potencia_activa/README.md) | Documentación completa: modelo, resultados, límites y cómo correrlo |
+| [EXOGENAS_Y_BENCHMARK.md](Proyecto/potencia_activa/EXOGENAS_Y_BENCHMARK.md) | Clima, ocupación, benchmark e interpretabilidad |
+| [dashboard.py](Proyecto/potencia_activa/dashboard.py) | Dashboard Streamlit de cuatro pestañas |
+| [alerts.py](Proyecto/potencia_activa/alerts.py) | Avisos diarios por Telegram |
 
-También se incluye el proyecto de **pronóstico de potencia activa a 24 h** en [`potencia_activa/`](Proyecto/potencia_activa/README.md).
-
-Los ZIP con las mediciones originales no se publican. Los notebooks conservan sus salidas y los datos procesados, tablas, figuras y modelos sí están disponibles. Para regenerar la auditoría se necesitan `analizador 200.zip` y `analizador 201.zip` dentro de `Proyecto/`.
+Los ZIP con las mediciones originales no se publican. La serie corregida, los modelos, las tablas y las figuras sí están en el repositorio. Para regenerar la serie hacen falta los ZIP y la serie de 1 min de `Proyecto/data/processed/`.
 
 ## Temas cubiertos
 
@@ -68,7 +68,7 @@ jupyter notebook
 
 No es necesario descargar datasets: MNIST y Fashion-MNIST se obtienen automáticamente mediante `tensorflow.keras.datasets` y `torchvision`, y `make_moons` se genera con `scikit-learn`.
 
-Para el proyecto final, instala las dependencias de `Proyecto/requirements.txt` y sigue las instrucciones de [su README](Proyecto/README.md). Recuerda que los ZIP originales no están incluidos.
+Para el proyecto final, instala las dependencias de `Proyecto/potencia_activa/requirements.txt` y sigue las instrucciones de [su README](Proyecto/potencia_activa/README.md). Recuerda que los ZIP originales no están incluidos.
 
 ## Estructura del repositorio
 
@@ -81,12 +81,12 @@ Para el proyecto final, instala las dependencias de `Proyecto/requirements.txt` 
 │   ├── Parcial_TAM_1.ipynb
 │   └── Parcial_TAM_1.pdf
 ├── Proyecto/
-│   ├── 01_data_audit.ipynb
-│   ├── 02_peak_model.ipynb
-│   ├── 03_evaluation.ipynb
-│   ├── analysis/, data/processed/, models/, reports/
-│   ├── PEAKGUARD.md, README.md, requirements.txt
+│   ├── data/processed/medidor200_1min.csv
 │   └── potencia_activa/
+│       ├── 01_forecast_potencia.ipynb
+│       ├── dashboard.py, alerts.py, forecast.py, occupancy.py
+│       ├── analysis/, data/, models/, reports/
+│       └── README.md
 └── Talleres/
     ├── TAM_clase.ipynb
     ├── Taller1.ipynb

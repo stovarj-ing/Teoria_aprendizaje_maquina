@@ -71,14 +71,17 @@ NOMBRES_CLIMA = {
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
-C_FC = "#2563eb"
+C_FC = "#4f46e5"
 C_CLIM = "#94a3b8"
 C_REAL = "#0f172a"
-C_BAND = "rgba(37, 99, 235, 0.13)"
+C_BAND = "rgba(79, 70, 229, 0.12)"
 C_HOL = "#f59e0b"
-C_ALERT = "#dc2626"
+C_ALERT = "#e11d48"
 C_OK = "#059669"
+C_LINE = "#e5eaf2"
+C_MUTED = "#64748b"
 TEMPLATE = "plotly_white"
+PLOTLY_CONFIG = {"displayModeBar": False, "responsive": True}
 
 
 # --------------------------------------------------------------------------
@@ -171,18 +174,54 @@ def layout(fig: go.Figure, y_title: str, height: int = 420) -> go.Figure:
     fig.update_layout(
         template=TEMPLATE,
         height=height,
-        margin=dict(l=50, r=10, t=30, b=10),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, traceorder="normal"),
+        margin=dict(l=54, r=20, t=26, b=16),
+        bargap=0.28,
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            x=0,
+            bgcolor="rgba(0,0,0,0)",
+            traceorder="normal",
+            font=dict(size=11, color=C_MUTED),
+        ),
         hovermode="x unified",
         yaxis_title=y_title,
         xaxis_title=None,
-        font=dict(family="Inter, Segoe UI, sans-serif", size=13, color="#0f172a"),
+        font=dict(family="Inter, Segoe UI, sans-serif", size=12, color="#334155"),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
+        hoverlabel=dict(
+            bgcolor="#ffffff",
+            bordercolor=C_LINE,
+            font=dict(family="Inter, Segoe UI, sans-serif", size=12, color=C_REAL),
+        ),
+        colorway=[C_FC, C_CLIM, C_REAL, C_HOL, C_OK, C_ALERT],
     )
-    fig.update_xaxes(showgrid=False)
-    fig.update_yaxes(gridcolor="rgba(15, 23, 42, 0.08)")
+    fig.update_xaxes(
+        showgrid=False,
+        showline=True,
+        linecolor=C_LINE,
+        ticks="outside",
+        tickcolor="#cbd5e1",
+        tickfont=dict(size=11, color=C_MUTED),
+    )
+    fig.update_yaxes(
+        gridcolor="rgba(15, 23, 42, 0.06)",
+        zeroline=False,
+        tickfont=dict(size=11, color=C_MUTED),
+    )
     return fig
+
+
+def chart(fig: go.Figure) -> None:
+    """Dibuja un gráfico con el estilo visual del panel."""
+    st.plotly_chart(
+        fig,
+        theme=None,
+        config=PLOTLY_CONFIG,
+        use_container_width=True,
+    )
 
 
 def fig_24h(hist: pd.Series, fc: pd.DataFrame,
@@ -236,19 +275,21 @@ def fig_backtest(df: pd.DataFrame) -> go.Figure:
     fig = go.Figure()
     fig.add_trace(go.Bar(
         x=etiquetas, y=df["real_kwh"], name="Real",
-        marker=dict(color="#cbd5e1", cornerradius=3),
+        marker=dict(color="#dbe3ee", cornerradius=5),
         hovertemplate="%{x}<br>Real %{y:,.1f} kWh<extra></extra>",
     ))
     fig.add_trace(go.Scatter(
         x=etiquetas, y=df["pred_kwh"], name="Pronóstico",
-        mode="lines+markers", line=dict(color=C_FC, width=2.4), marker=dict(size=7),
+        mode="lines+markers", line=dict(color=C_FC, width=2.4),
+        marker=dict(size=7, color=C_FC, line=dict(width=1.5, color="#ffffff")),
         hovertemplate="%{x}<br>Pronóstico %{y:,.1f} kWh<extra></extra>",
     ))
     fer = df[df["feriado"].astype(bool)]
     if len(fer):
         fig.add_trace(go.Scatter(
             x=fer["fecha"].dt.strftime("%d-%m"), y=fer["real_kwh"], name="Feriado",
-            mode="markers", marker=dict(color=C_HOL, size=15, symbol="star"),
+            mode="markers",
+            marker=dict(color=C_HOL, size=15, symbol="star", line=dict(width=1.5, color="#ffffff")),
             hovertemplate="%{x} · feriado<extra></extra>",
         ))
     fig = layout(fig, "Energía diaria (kWh)", height=430)
@@ -262,10 +303,10 @@ def fig_error(df: pd.DataFrame) -> go.Figure:
     colors = [C_ALERT if v < 0 else C_FC for v in df["err_kwh"]]
     fig = go.Figure()
     fig.add_trace(go.Bar(
-        x=etiquetas, y=df["err_kwh"], marker=dict(color=colors, cornerradius=3),
+        x=etiquetas, y=df["err_kwh"], marker=dict(color=colors, cornerradius=4),
         name="Error", hovertemplate="%{x}<br>Error %{y:+.2f} kWh<extra></extra>",
     ))
-    fig.add_hline(y=0, line_color="#64748b", line_width=1)
+    fig.add_hline(y=0, line_color="#94a3b8", line_width=1)
     fig = layout(fig, "Error (kWh)", height=300)
     fig.update_xaxes(type="category")
     return fig
@@ -283,7 +324,7 @@ def fig_scatter(df: pd.DataFrame) -> go.Figure:
     ))
     fig.add_trace(go.Scatter(
         x=df["real_kwh"], y=df["pred_kwh"], mode="markers", name="Día",
-        marker=dict(color=C_FC, size=9, opacity=0.8, line=dict(width=1, color="white")),
+        marker=dict(color=C_FC, size=9, opacity=0.85, line=dict(width=1.2, color="white")),
         hovertemplate="Real %{x:,.1f}<br>Pred %{y:,.1f} kWh<extra></extra>",
     ))
     fig = layout(fig, "Pronóstico (kWh)", height=430)
@@ -296,8 +337,9 @@ def fig_clima(corr: pd.DataFrame) -> go.Figure:
     d["nombre"] = d["variable"].map(NOMBRES_CLIMA).fillna(d["variable"])
     fig = go.Figure(go.Bar(
         x=d["r"], y=d["nombre"], orientation="h",
-        marker=dict(color=C_FC, cornerradius=4),
+        marker=dict(color=C_FC, cornerradius=5),
         text=[f"{v:.2f}" for v in d["r"]], textposition="outside",
+        textfont=dict(size=10.5, color=C_MUTED),
         customdata=d["rho"],
         hovertemplate="%{y}<br>r = %{x:.2f}<br>Spearman = %{customdata:.2f}<extra></extra>",
     ))
@@ -316,8 +358,9 @@ def fig_feriado(fer: pd.DataFrame) -> go.Figure:
     colores = {"laboral": C_FC, "fin de semana": C_CLIM, "feriado": C_HOL}
     fig = go.Figure(go.Bar(
         x=etiquetas, y=d["mean"],
-        marker=dict(color=[colores.get(t, C_FC) for t in d.index], cornerradius=4),
+        marker=dict(color=[colores.get(t, C_FC) for t in d.index], cornerradius=5),
         text=[f"{v:.1f}" for v in d["mean"]], textposition="outside",
+        textfont=dict(size=11, color=C_MUTED),
         hovertemplate="%{x}<br>%{y:.1f} kWh<extra></extra>"))
     fig = layout(fig, "Energía media diaria (kWh)", height=440)
     fig.update_yaxes(rangemode="tozero", title_text=None)
@@ -358,14 +401,257 @@ st.set_page_config(
 
 st.markdown(
     """
-    <style>
-      .block-container {padding-top: 2.4rem; padding-bottom: 2rem; max-width: 1320px;}
-      h1 {font-size: 2.15rem !important; line-height: 1.15 !important;}
-      [data-testid="stMetricValue"] {font-size: 1.55rem;}
-      [data-testid="stMetricLabel"] {text-transform: uppercase; letter-spacing: .04em; font-size: .72rem;}
-      h2, h3 {letter-spacing: -0.01em;}
-      div[data-testid="stTabs"] button {font-weight: 600;}
-    </style>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+  :root {
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e5eaf2;
+    --surface: #ffffff;
+    --primary: #4f46e5;
+  }
+
+  html, body, [class*="css"] {
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .stApp {
+    background:
+      radial-gradient(1100px 460px at 8% -12%, rgba(79, 70, 229, .10), transparent 62%),
+      radial-gradient(900px 420px at 100% 0%, rgba(13, 148, 136, .07), transparent 58%),
+      #f6f8fc;
+  }
+
+  .block-container {
+    padding-top: 1.15rem;
+    padding-bottom: 3rem;
+    max-width: 1380px;
+  }
+
+  /* Hero */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    padding: 30px 34px 26px;
+    border-radius: 24px;
+    color: #fff;
+    background: linear-gradient(135deg, #0b1220 0%, #1e1b4b 52%, #312e81 100%);
+    box-shadow: 0 24px 60px -28px rgba(30, 27, 75, .65);
+    margin-bottom: 1.25rem;
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    inset: -40% -10% auto auto;
+    width: 520px;
+    height: 520px;
+    background: radial-gradient(circle, rgba(129, 140, 248, .35), transparent 62%);
+    pointer-events: none;
+  }
+  .hero-eyebrow {
+    position: relative;
+    text-transform: uppercase;
+    letter-spacing: .18em;
+    font-size: .68rem;
+    font-weight: 700;
+    color: #c7d2fe;
+  }
+  .hero h1 {
+    position: relative;
+    margin: .38rem 0 .42rem;
+    font-size: clamp(1.7rem, 2.6vw, 2.35rem);
+    line-height: 1.08;
+    letter-spacing: -.035em;
+    font-weight: 800;
+    color: #fff !important;
+  }
+  .hero p {
+    position: relative;
+    margin: 0;
+    max-width: 820px;
+    color: #cbd5e1;
+    font-size: .95rem;
+    line-height: 1.55;
+  }
+  .chips {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .16);
+    background: rgba(255, 255, 255, .07);
+    color: #e2e8f0;
+    font-size: .73rem;
+    font-weight: 500;
+    backdrop-filter: blur(4px);
+  }
+  .chip-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 0 3px rgba(52, 211, 153, .16);
+  }
+
+  /* KPI cards */
+  [data-testid="stMetric"] {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--primary);
+    border-radius: 16px;
+    padding: 14px 16px 13px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    transition: transform .16s ease, box-shadow .16s ease;
+  }
+  [data-testid="stMetric"]:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 28px -12px rgba(15, 23, 42, .18);
+  }
+  [data-testid="stMetricLabel"] {
+    color: var(--muted) !important;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    font-size: .68rem !important;
+    font-weight: 700 !important;
+  }
+  [data-testid="stMetricValue"] {
+    color: var(--ink) !important;
+    font-weight: 700 !important;
+    font-size: 1.62rem !important;
+    letter-spacing: -.03em;
+    line-height: 1.15;
+  }
+  [data-testid="stMetricDelta"] { font-weight: 600; }
+
+  /* Tabs */
+  div[data-baseweb="tab-list"] {
+    gap: 4px;
+    background: #eef2f8;
+    padding: 5px;
+    border-radius: 13px;
+    border: 1px solid var(--line);
+    width: fit-content;
+  }
+  button[data-baseweb="tab"] {
+    border-radius: 9px;
+    padding: 8px 16px;
+    font-weight: 600;
+    color: #475569;
+  }
+  button[data-baseweb="tab"][aria-selected="true"] {
+    background: #fff;
+    color: #1e1b4b;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, .14);
+  }
+  div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: none; }
+
+  /* Cards for charts, tables and images */
+  [data-testid="stPlotlyChart"] {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 10px 12px 4px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+  [data-testid="stDataFrame"] {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 6px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+  [data-testid="stImage"] img {
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+
+  /* Sidebar */
+  [data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #fbfcff 0%, #f3f6fb 100%);
+    border-right: 1px solid var(--line);
+  }
+  [data-testid="stSidebar"] .block-container { padding-top: 2rem; }
+  [data-testid="stSidebar"] h2 { font-size: 1.05rem; letter-spacing: -.01em; }
+  .side-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 2px 14px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 16px;
+  }
+  .side-brand-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #4f46e5, #0d9488);
+    color: #fff;
+    font-size: 18px;
+    box-shadow: 0 6px 16px -8px rgba(79, 70, 229, .6);
+  }
+  .side-brand strong {
+    display: block;
+    font-size: .93rem;
+    color: var(--ink);
+    letter-spacing: -.01em;
+  }
+  .side-brand small { color: var(--muted); font-size: .72rem; }
+
+  /* Headings */
+  h2 {
+    font-size: 1.28rem !important;
+    letter-spacing: -.025em !important;
+    margin-top: .25rem;
+  }
+  h3 { font-size: 1.06rem !important; letter-spacing: -.015em !important; }
+  h2::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 17px;
+    margin-right: 10px;
+    border-radius: 4px;
+    background: linear-gradient(180deg, #6366f1, #0d9488);
+    vertical-align: -2px;
+  }
+
+  /* Alerts, expanders, buttons */
+  [data-testid="stAlert"], [data-testid="stAlertContainer"] {
+    border-radius: 14px;
+    border: 1px solid var(--line);
+  }
+  [data-testid="stExpander"] {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .stDownloadButton button, .stButton button {
+    border-radius: 10px;
+    border: 1px solid #dbe3ee;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+  }
+  .stDownloadButton button:hover, .stButton button:hover {
+    border-color: #c7d2fe;
+    box-shadow: 0 6px 18px -8px rgba(79, 70, 229, .35);
+  }
+  hr { border-color: var(--line) !important; }
+  [data-testid="stCaptionContainer"] { color: var(--muted); }
+</style>
     """,
     unsafe_allow_html=True,
 )
@@ -384,10 +670,23 @@ last_day = valid_days.max().date()
 last_data = h["P"].dropna().index.max()
 default_target = (pd.Timestamp(last_day) + pd.Timedelta(days=1)).date()
 
-st.title("⚡ Pronóstico de potencia activa")
-st.caption(
-    "Edificio 200 · Universidad Nacional de Colombia, sede Manizales · "
-    "Híbrido climatología + GBM del residuo con ocupación programada"
+st.markdown(
+    """
+<div class="hero">
+  <div class="hero-eyebrow">Panel de planificación · UNAL Manizales</div>
+  <h1>Pronóstico de potencia activa</h1>
+  <p>
+    Edificio 200 · Universidad Nacional de Colombia, sede Manizales ·
+    Híbrido climatología + GBM del residuo con ocupación programada.
+  </p>
+  <div class="chips">
+    <span class="chip"><span class="chip-dot"></span>Modelo híbrido</span>
+    <span class="chip">Ocupación programada</span>
+    <span class="chip">Banda de error rolling</span>
+  </div>
+</div>
+    """,
+    unsafe_allow_html=True,
 )
 
 tarjeta_datos(h, daily)
@@ -408,6 +707,18 @@ st.divider()
 
 # ---------------------------------------------------------------- Sidebar
 with st.sidebar:
+    st.markdown(
+        """
+<div class="side-brand">
+  <span class="side-brand-icon">⚡</span>
+  <div>
+    <strong>Potencia activa</strong>
+    <small>Panel de planificación</small>
+  </div>
+</div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.header("Parámetros")
     fecha = st.date_input(
         "Fecha a pronosticar",
@@ -529,7 +840,7 @@ with tab_24:
             x=act.index, y=act.values, name="Real",
             mode="lines+markers", line=dict(color=C_OK, width=2), marker=dict(size=5),
         ))
-    st.plotly_chart(fig, theme=None)
+    chart(fig)
 
     if is_holiday(fecha):
         st.caption(
@@ -594,15 +905,15 @@ with tab_val:
         c3.metric("Error medio", f"{err.abs().mean():.2f} kWh", f"{ape.mean():.2f} %")
         c4.metric("MAE horario", f"{bt['mae_kw'].mean():.3f} kW")
 
-        st.plotly_chart(fig_backtest(bt), theme=None)
+        chart(fig_backtest(bt))
 
         left, right = st.columns([1.4, 1])
         with left:
             st.subheader("Error diario")
-            st.plotly_chart(fig_error(bt), theme=None)
+            chart(fig_error(bt))
         with right:
             st.subheader("Pronóstico vs real")
-            st.plotly_chart(fig_scatter(bt), theme=None)
+            chart(fig_scatter(bt))
 
         peor = bt.loc[err.abs().idxmax()]
         st.caption(
@@ -721,11 +1032,11 @@ with tab_analisis:
         left, right = st.columns([1.35, 1])
         with left:
             st.markdown("**Correlación del clima con el consumo horario**")
-            st.plotly_chart(fig_clima(corr), theme=None)
+            chart(fig_clima(corr))
             st.caption("Correlación directa, sin ajustar por la hora. El hover muestra el Spearman.")
         with right:
             st.markdown("**Energía media por tipo de día**")
-            st.plotly_chart(fig_feriado(fer), theme=None)
+            chart(fig_feriado(fer))
             st.caption("El feriado es indistinguible de un fin de semana.")
 
         st.markdown(
