@@ -859,7 +859,7 @@ with st.sidebar:
     with st.expander("Métricas de referencia"):
         st.markdown(
             f"- MAE horario: **{stats['mae']:.3f} kW** ({stats['n']} horas)\n"
-            "- Backtest diario: mediana **1,23 kWh (0,44 %)**\n"
+            "- Backtest diario: mediana **1,18 kWh (0,43 %)**\n"
             "- Feriado 16-11: **0,43 kWh (0,16 %)**"
         )
     with st.expander("Alcance y límites"):
@@ -1257,7 +1257,7 @@ energía diaria es la suma de las 24 horas y se expresa en kWh.
 |---|---|
 | Selección de 11 modelos (5 folds) | Híbrido GBM: mediana **0,224 kW**, media **0,237**, holdout **0,213** |
 | Climatología sola (baseline) | mediana 0,218, holdout 0,198 |
-| Backtest rolling diario (24 días) | mediana **1,23 kWh (0,44 %)**, media 1,82 kWh (0,66 %) |
+| Backtest rolling diario (24 días) | mediana **1,18 kWh (0,43 %)**, media 1,66 kWh (0,60 %) |
 | Feriado 16-11 | **263,34 vs 262,91 kWh** · error 0,43 kWh (0,16 %) |
 | Error horario fuera de muestra | MAE **{stats['mae']:.3f} kW** en {stats['n']} horas |
 """

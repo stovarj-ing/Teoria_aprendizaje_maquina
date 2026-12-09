@@ -10,6 +10,8 @@
 
 **Formulación matemática completa:** [`FORMULACION_MATEMATICA.md`](FORMULACION_MATEMATICA.md).
 
+**Resumen ejecutivo (una página):** [`RESUMEN.md`](RESUMEN.md).
+
 **Flujo completo del proyecto:** [`DIAGRAMA_PROYECTO.md`](DIAGRAMA_PROYECTO.md).
 
 **Dashboard interactivo:** [`dashboard.py`](dashboard.py) — curvas de pronóstico, validación histórica y métricas del modelo. Ver [sección 12](#12-dashboard-interactivo-streamlit).
@@ -318,6 +320,9 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/figures/08_ocupacion.png` | Ocupación vs potencia y curva laboral |
 | `alerts.py` | Avisos del día y envío por Telegram |
 | `RAG.md` | RAG de recomendaciones con documentos oficiales |
+| `RESUMEN.md` | Resumen ejecutivo de una página |
+| `run_all.ps1` | Pipeline en un comando (núcleo y completo) |
+| `data/README.md` | Cadena de datos y cómo actualizarla |
 | `rag/sources.json` | Documentos oficiales indexados |
 | `rag/ingest.py` | Descarga y fragmentación de los PDFs |
 | `rag/retrieve.py` | Índice TF-IDF y búsqueda |
@@ -340,6 +345,17 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 
 ```powershell
 cd repo\Proyecto\potencia_activa
+.\run_all.ps1            # núcleo: serie, relleno, bundle, backtest y tests
+.\run_all.ps1 -Full      # además: análisis, benchmark, RAG y notebook
+```
+
+Si PowerShell bloquea el script:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_all.ps1
+```
+
+Los pasos por separado:
 python build_notebook.py
 python forecast.py
 python analysis\generalization_checks.py
