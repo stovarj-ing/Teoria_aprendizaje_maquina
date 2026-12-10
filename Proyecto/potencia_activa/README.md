@@ -335,6 +335,10 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/figures/09_importancia_bundle.png` | Gráfico de importancia del bundle |
 | `analysis/draw_animation.py` | Genera el GIF del proceso de predicción |
 | `reports/figures/11_proceso_24h.gif` | GIF explicativo: origen, ventanas, climatología, corrección y resultado |
+| `analysis/draw_matrix.py` | Materializa la matriz 24×27 de un día y el flujo posterior |
+| `reports/figures/12_matriz_y_flujo.png` | Esquema: la matriz X, el flujo de predicción y el día resultante |
+| `reports/tables/12_matriz_24x27.csv` | La matriz completa de un origen (24 filas × 27 features) |
+| `reports/tables/12_flujo_prediccion.csv` | Climatología, corrección, pronóstico y banda por hora |
 | `analysis/simulate_gap.py` | Rellena el hueco con remuestreo de días reales |
 | `data/processed/potencia_horaria_simulada.csv` | Serie de trabajo, continua |
 | `data/processed/potencia_horaria_simulada_flag.csv` | Respaldo con la marca de las horas rellenadas |
