@@ -43,6 +43,7 @@ if ($Full) {
     Paso "14. Notebook ejecutado" "python build_notebook.py"
     Paso "15. Diagramas" "python analysis\draw_flow.py"
     Paso "16. Diagrama del proyecto" "python analysis\draw_project_flow.py"
+    Paso "17. GIF del proceso de predicción" "python analysis\draw_animation.py"
 }
 
 Paso "17. Pruebas" "python -m pytest"
