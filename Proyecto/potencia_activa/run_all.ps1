@@ -45,6 +45,7 @@ if ($Full) {
     Paso "16. Diagrama del proyecto" "python analysis\draw_project_flow.py"
     Paso "17. GIF del proceso de predicción" "python analysis\draw_animation.py"
     Paso "18. Matriz de un día y flujo" "python analysis\draw_matrix.py"
+    Paso "19. Matriz en Excel" "python analysis\export_matrix_excel.py"
 }
 
 Paso "17. Pruebas" "python -m pytest"

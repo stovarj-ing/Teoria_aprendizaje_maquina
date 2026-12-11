@@ -339,6 +339,8 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/figures/12_matriz_y_flujo.png` | Esquema: la matriz X, el flujo de predicción y el día resultante |
 | `reports/tables/12_matriz_24x27.csv` | La matriz completa de un origen (24 filas × 27 features) |
 | `reports/tables/12_flujo_prediccion.csv` | Climatología, corrección, pronóstico y banda por hora |
+| `analysis/export_matrix_excel.py` | Exporta la matriz a Excel con color, flujo y gráfico |
+| `reports/tables/12_matriz_24x27.xlsx` | Libro Excel: matriz coloreada, flujo del día y diccionario de features |
 | `analysis/simulate_gap.py` | Rellena el hueco con remuestreo de días reales |
 | `data/processed/potencia_horaria_simulada.csv` | Serie de trabajo, continua |
 | `data/processed/potencia_horaria_simulada_flag.csv` | Respaldo con la marca de las horas rellenadas |
