@@ -16,3 +16,6 @@ __pycache__/
 
 # RAG: PDFs descargados (el indice si se versiona)
 rag/cache/
+
+# Excel: archivos de bloqueo temporales
+~$*
