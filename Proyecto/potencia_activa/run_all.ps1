@@ -49,6 +49,7 @@ if ($Full) {
     Paso "20. Diagrama del GBM" "python analysis\draw_gbm.py"
     Paso "21. Curva de arboles" "python analysis\boosting_curve.py"
     Paso "22. GIF del boosting" "python analysis\draw_boosting_gif.py"
+    Paso "23. GIF hasta 600 arboles" "python analysis\draw_boosting_long.py"
 }
 
 Paso "17. Pruebas" "python -m pytest"
