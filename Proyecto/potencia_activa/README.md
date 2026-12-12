@@ -346,6 +346,8 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `analysis/boosting_curve.py` | Curva de árboles vs MAE en los 5 folds y validación interna del bundle |
 | `reports/figures/14_arboles_curva.png` | Por qué 150 árboles: óptimo mediano y la curva interna que no dispara |
 | `reports/tables/14_curva_arboles.csv` | MAE mediano, cuartiles y folds por número de árboles |
+| `analysis/draw_boosting_gif.py` | GIF del boosting sobre un día no visto (27-11, modelo del fold 5) |
+| `reports/figures/15_boosting_iteraciones.gif` | La curva pasando de la climatología a la predicción, árbol a árbol |
 | `analysis/simulate_gap.py` | Rellena el hueco con remuestreo de días reales |
 | `data/processed/potencia_horaria_simulada.csv` | Serie de trabajo, continua |
 | `data/processed/potencia_horaria_simulada_flag.csv` | Respaldo con la marca de las horas rellenadas |

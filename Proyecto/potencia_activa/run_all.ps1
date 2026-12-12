@@ -48,6 +48,7 @@ if ($Full) {
     Paso "19. Matriz en Excel" "python analysis\export_matrix_excel.py"
     Paso "20. Diagrama del GBM" "python analysis\draw_gbm.py"
     Paso "21. Curva de arboles" "python analysis\boosting_curve.py"
+    Paso "22. GIF del boosting" "python analysis\draw_boosting_gif.py"
 }
 
 Paso "17. Pruebas" "python -m pytest"
