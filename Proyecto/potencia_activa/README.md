@@ -424,14 +424,15 @@ python analysis\plot_neural_comparison.py
 
 ## 12. Dashboard interactivo (Streamlit)
 
-`dashboard.py` es la interfaz para el usuario final. Levanta un servidor local, lee la serie corregida y el bundle `models/pronostico_24h_corregido.joblib`, y muestra cuatro vistas:
+`dashboard.py` es la interfaz para el usuario final. Levanta un servidor local, lee la serie corregida y el bundle `models/pronostico_24h_corregido.joblib`, y muestra tres vistas:
 
 | Pestaña | Qué muestra |
 |---|---|
-| **Pronóstico 24 h** | Curva horaria del día elegido: histórico reciente, pronóstico, climatología y banda del 80 %. Métricas de energía, pico y hora del pico, y el real observado cuando existe. |
-| **Validación** | Backtest rolling de 24 días: real vs pronóstico, error diario y dispersión. |
-| **Análisis** | Variables exógenas: correlación del clima cruda vs. sin ciclo diario, energía por tipo de día, benchmark de modelos e importancia por permutación. |
+| **Pronóstico 24 h** | La curva del día con su banda, cuatro métricas (energía, pico, hora del pico y error si hay real) y la tabla horaria descargable. Es la única gráfica del panel. |
+| **Validación** | Backtest rolling de 24 días en tabla, con error mediano, medio y porcentual. |
 | **Modelo** | Ecuaciones, regla de feriado, métricas de referencia y límites. |
+
+La versión extendida —con el análisis de exógenas, el benchmark y la importancia por permutación— queda en `dashboard_full.py`, para consulta y no para el uso diario.
 
 ```powershell
 pip install -r requirements.txt
