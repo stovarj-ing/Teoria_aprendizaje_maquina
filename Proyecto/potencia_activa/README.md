@@ -350,6 +350,8 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/figures/15_boosting_iteraciones.gif` | La curva pasando de la climatología a la predicción, árbol a árbol |
 | `analysis/draw_boosting_long.py` | GIF hasta 600 árboles con el MAE del día en paralelo |
 | `reports/figures/16_boosting_600.gif` | El mismo recorrido con tope de 600: dónde se aplana el MAE |
+| `analysis/build_presentation.py` | Genera la presentación PPTX de 20 láminas |
+| `reports/slides/presentacion_potencia_24h.pptx` | Presentación completa del proyecto, con notas del orador |
 | `analysis/simulate_gap.py` | Rellena el hueco con remuestreo de días reales |
 | `data/processed/potencia_horaria_simulada.csv` | Serie de trabajo, continua |
 | `data/processed/potencia_horaria_simulada_flag.csv` | Respaldo con la marca de las horas rellenadas |
