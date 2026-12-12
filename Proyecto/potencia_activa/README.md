@@ -343,6 +343,9 @@ El script congela la historia en `--train-end`, pronostica las 24 h del día obj
 | `reports/tables/12_matriz_24x27.xlsx` | Libro Excel: matriz coloreada, flujo del día y diccionario de features |
 | `analysis/draw_gbm.py` | Diagrama del GBM: 150 árboles, árbol 1 y acumulación de la corrección |
 | `reports/figures/13_gbm_arboles.png` | Esquema del boosting: matriz 24×27, árbol 1 con su camino y curva de acumulación |
+| `analysis/boosting_curve.py` | Curva de árboles vs MAE en los 5 folds y validación interna del bundle |
+| `reports/figures/14_arboles_curva.png` | Por qué 150 árboles: óptimo mediano y la curva interna que no dispara |
+| `reports/tables/14_curva_arboles.csv` | MAE mediano, cuartiles y folds por número de árboles |
 | `analysis/simulate_gap.py` | Rellena el hueco con remuestreo de días reales |
 | `data/processed/potencia_horaria_simulada.csv` | Serie de trabajo, continua |
 | `data/processed/potencia_horaria_simulada_flag.csv` | Respaldo con la marca de las horas rellenadas |
